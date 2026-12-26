@@ -1,7 +1,7 @@
 name: jarvis_brain
 description: A server app using the shelf package and Docker.
 version: 1.0.0
-# repository: https://github.com/my_org/my_repo
+publish_to: none
 
 environment:
   sdk: ^3.14.4
@@ -9,8 +9,12 @@ environment:
 dependencies:
   crypto: ^3.0.8
   http: ^1.7.0
+  jarvis_protocol:
+    path: ../../packages/protocol
   shelf: ^1.4.2
   shelf_router: ^1.1.2
+  shelf_web_socket: ^3.0.0
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   lints: ^6.0.0

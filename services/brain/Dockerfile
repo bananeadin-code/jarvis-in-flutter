@@ -1,21 +1,17 @@
-# Use latest stable channel SDK.
 FROM dart:stable AS build
 
-# Resolve app dependencies.
 WORKDIR /app
-COPY pubspec.* ./
-RUN dart pub get
+COPY packages/protocol/pubspec.* packages/protocol/
+COPY services/brain/pubspec.* services/brain/
+RUN cd services/brain && dart pub get
 
-# Copy app source code (except anything in .dockerignore) and AOT compile app.
-COPY . .
-RUN dart build cli --target bin/server.dart -o output
+COPY packages/protocol packages/protocol
+COPY services/brain services/brain
+RUN cd services/brain && dart build cli --target bin/server.dart -o output
 
-# Build minimal serving image from AOT-compiled `/server`
-# and the pre-built AOT-runtime in the `/runtime/` directory of the base image.
 FROM scratch
 COPY --from=build /runtime/ /
-COPY --from=build /app/output/bundle/ /app/
+COPY --from=build /app/services/brain/output/bundle/ /app/
 
-# Start server.
 EXPOSE 8080
 CMD ["/app/bin/server"]

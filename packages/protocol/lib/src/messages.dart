@@ -1,0 +1,193 @@
+import 'dart:convert';
+
+const protocolVersion = 1;
+
+class ProtocolException implements Exception {
+  const ProtocolException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'ProtocolException: $message';
+}
+
+abstract final class ErrorCodes {
+  static const invalidMessage = 'invalid_message';
+  static const messageTooLong = 'message_too_long';
+  static const busy = 'busy';
+  static const cancelled = 'cancelled';
+  static const refused = 'refused';
+  static const modelUnavailable = 'model_unavailable';
+}
+
+Map<String, Object?> _decodeObject(String raw) {
+  final Object? json;
+  try {
+    json = jsonDecode(raw);
+  } on FormatException {
+    throw const ProtocolException('El mensaje no es JSON válido');
+  }
+  if (json is! Map<String, Object?>) {
+    throw const ProtocolException('El mensaje debe ser un objeto JSON');
+  }
+  return json;
+}
+
+String _string(Map<String, Object?> json, String key) {
+  final value = json[key];
+  if (value is String) {
+    return value;
+  }
+  throw ProtocolException('Falta el campo "$key"');
+}
+
+sealed class ClientMessage {
+  const ClientMessage();
+
+  factory ClientMessage.decode(String raw) {
+    final json = _decodeObject(raw);
+    return switch (json['type']) {
+      'user_message' => UserMessage(
+        id: _string(json, 'id'),
+        text: _string(json, 'text'),
+      ),
+      'cancel' => CancelReply(replyTo: _string(json, 'replyTo')),
+      final type => throw ProtocolException('Tipo desconocido: $type'),
+    };
+  }
+
+  Map<String, Object?> toJson();
+
+  String encode() => jsonEncode(toJson());
+}
+
+final class UserMessage extends ClientMessage {
+  const UserMessage({required this.id, required this.text});
+
+  final String id;
+  final String text;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'user_message',
+    'id': id,
+    'text': text,
+  };
+}
+
+final class CancelReply extends ClientMessage {
+  const CancelReply({required this.replyTo});
+
+  final String replyTo;
+
+  @override
+  Map<String, Object?> toJson() => {'type': 'cancel', 'replyTo': replyTo};
+}
+
+sealed class ServerMessage {
+  const ServerMessage();
+
+  factory ServerMessage.decode(String raw) {
+    final json = _decodeObject(raw);
+    return switch (json['type']) {
+      'session_ready' => SessionReady(
+        sessionId: _string(json, 'sessionId'),
+        deviceName: _string(json, 'deviceName'),
+        protocolVersion: json['protocolVersion'] as int? ?? 0,
+      ),
+      'assistant_delta' => AssistantDelta(
+        replyTo: _string(json, 'replyTo'),
+        text: _string(json, 'text'),
+      ),
+      'assistant_done' => AssistantDone(
+        replyTo: _string(json, 'replyTo'),
+        text: _string(json, 'text'),
+        provider: _string(json, 'provider'),
+        model: _string(json, 'model'),
+      ),
+      'error' => ServerError(
+        replyTo: json['replyTo'] as String?,
+        code: _string(json, 'code'),
+        message: _string(json, 'message'),
+      ),
+      final type => throw ProtocolException('Tipo desconocido: $type'),
+    };
+  }
+
+  Map<String, Object?> toJson();
+
+  String encode() => jsonEncode(toJson());
+}
+
+final class SessionReady extends ServerMessage {
+  const SessionReady({
+    required this.sessionId,
+    required this.deviceName,
+    this.protocolVersion = 1,
+  });
+
+  final String sessionId;
+  final String deviceName;
+  final int protocolVersion;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'session_ready',
+    'sessionId': sessionId,
+    'deviceName': deviceName,
+    'protocolVersion': protocolVersion,
+  };
+}
+
+final class AssistantDelta extends ServerMessage {
+  const AssistantDelta({required this.replyTo, required this.text});
+
+  final String replyTo;
+  final String text;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'assistant_delta',
+    'replyTo': replyTo,
+    'text': text,
+  };
+}
+
+final class AssistantDone extends ServerMessage {
+  const AssistantDone({
+    required this.replyTo,
+    required this.text,
+    required this.provider,
+    required this.model,
+  });
+
+  final String replyTo;
+  final String text;
+  final String provider;
+  final String model;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'assistant_done',
+    'replyTo': replyTo,
+    'text': text,
+    'provider': provider,
+    'model': model,
+  };
+}
+
+final class ServerError extends ServerMessage {
+  const ServerError({this.replyTo, required this.code, required this.message});
+
+  final String? replyTo;
+  final String code;
+  final String message;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'error',
+    'replyTo': ?replyTo,
+    'code': code,
+    'message': message,
+  };
+}

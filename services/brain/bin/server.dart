@@ -12,13 +12,19 @@ Future<void> main() async {
       'JARVIS_ADMIN_TOKEN no está definido: las rutas /admin están desactivadas',
     );
   }
+  final provider = buildModelProvider(config);
   final server = await io.serve(
-    buildApp(registry: registry, adminToken: config.adminToken),
+    buildApp(
+      registry: registry,
+      adminToken: config.adminToken,
+      provider: provider,
+    ),
     InternetAddress.anyIPv4,
     config.port,
   );
   stdout.writeln(
-    'Brain escuchando en el puerto ${server.port} (${config.environment})',
+    'Brain escuchando en el puerto ${server.port} '
+    '(${config.environment}, modelo vía ${provider.name})',
   );
   final shutdown = Completer<void>();
   for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm]) {
@@ -32,5 +38,6 @@ Future<void> main() async {
   await shutdown.future;
   stdout.writeln('Apagando el Brain');
   await server.close();
+  provider.close();
   exit(0);
 }

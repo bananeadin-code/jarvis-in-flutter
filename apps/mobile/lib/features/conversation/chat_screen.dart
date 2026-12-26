@@ -1,0 +1,160 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../pairing/credentials_controller.dart';
+import 'conversation_controller.dart';
+
+class ChatScreen extends ConsumerStatefulWidget {
+  const ChatScreen({super.key});
+
+  @override
+  ConsumerState<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends ConsumerState<ChatScreen> {
+  final _input = TextEditingController();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    ref.read(conversationProvider.notifier).send(_input.text);
+    _input.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conversation = ref.watch(conversationProvider);
+    final controller = ref.read(conversationProvider.notifier);
+    final colors = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Jarvis'),
+        actions: [
+          _StatusDot(status: conversation.status),
+          PopupMenuButton<void>(
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                onTap: () => ref.read(credentialsProvider.notifier).forget(),
+                child: const Text('Olvidar este Brain'),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              reverse: true,
+              padding: const EdgeInsets.all(16),
+              children: [
+                for (final entry in conversation.entries.reversed)
+                  _Bubble(entry: entry),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('chat-input'),
+                      controller: _input,
+                      enabled: conversation.status == LinkStatus.online,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: InputDecoration(
+                        hintText: conversation.status == LinkStatus.online
+                            ? 'Escribe a Jarvis'
+                            : 'Conectando con el Brain…',
+                      ),
+                    ),
+                  ),
+                  if (conversation.pendingId != null)
+                    IconButton(
+                      key: const Key('chat-cancel'),
+                      tooltip: 'Detener',
+                      onPressed: controller.cancel,
+                      icon: const Icon(Icons.stop_circle_outlined),
+                    )
+                  else
+                    IconButton(
+                      key: const Key('chat-send'),
+                      tooltip: 'Enviar',
+                      onPressed: conversation.canSend ? _send : null,
+                      icon: Icon(Icons.send, color: colors.primary),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusDot extends StatelessWidget {
+  const _StatusDot({required this.status});
+
+  final LinkStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, label) = switch (status) {
+      LinkStatus.online => (Colors.greenAccent, 'Conectado'),
+      LinkStatus.connecting => (Colors.amberAccent, 'Conectando'),
+      LinkStatus.offline => (Colors.redAccent, 'Sin conexión'),
+    };
+    return Tooltip(
+      message: label,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Icon(Icons.circle, size: 12, color: color),
+      ),
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.entry});
+
+  final ChatEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    if (entry.speaker == Speaker.notice) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          entry.text,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: colors.outline, fontSize: 13),
+        ),
+      );
+    }
+    final mine = entry.speaker == Speaker.user;
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: const BoxConstraints(maxWidth: 320),
+        decoration: BoxDecoration(
+          color: mine ? colors.primaryContainer : colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(entry.streaming ? '${entry.text}▍' : entry.text),
+      ),
+    );
+  }
+}

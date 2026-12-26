@@ -1,34 +1,31 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:shelf/shelf.dart';
-import 'package:shelf/shelf_io.dart';
-import 'package:shelf_router/shelf_router.dart';
+import 'package:jarvis_brain/jarvis_brain.dart';
+import 'package:shelf/shelf_io.dart' as io;
 
-// Configure routes.
-final _router = Router()
-  ..get('/', _rootHandler)
-  ..get('/echo/<message>', _echoHandler);
+Future<void> main() async {
+  final config = Config.fromEnvironment();
+  final server = await io.serve(
+    buildApp(),
+    InternetAddress.anyIPv4,
+    config.port,
+  );
+  stdout.writeln(
+    'Brain escuchando en el puerto ${server.port} (${config.environment})',
+  );
 
-Response _rootHandler(Request req) {
-  return Response.ok('Hello, World!\n');
-}
+  final shutdown = Completer<void>();
+  for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm]) {
+    signal.watch().listen((_) {
+      if (!shutdown.isCompleted) {
+        shutdown.complete();
+      }
+    });
+  }
 
-Response _echoHandler(Request request) {
-  final message = request.params['message'];
-  return Response.ok('$message\n');
-}
-
-void main(List<String> args) async {
-  // Use any available host or container IP (usually `0.0.0.0`).
-  final ip = InternetAddress.anyIPv4;
-
-  // Configure a pipeline that logs requests.
-  final handler = Pipeline()
-      .addMiddleware(logRequests())
-      .addHandler(_router.call);
-
-  // For running in containers, we respect the PORT environment variable.
-  final port = int.parse(Platform.environment['PORT'] ?? '8080');
-  final server = await serve(handler, ip, port);
-  print('Server listening on port ${server.port}');
+  await shutdown.future;
+  stdout.writeln('Apagando el Brain');
+  await server.close();
+  exit(0);
 }

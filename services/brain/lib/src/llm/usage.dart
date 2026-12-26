@@ -50,6 +50,7 @@ void logUsage(ModelTurn turn, {StringSink? sink}) {
       'cache_read_input_tokens': turn.usage.cacheReadInputTokens,
       'cache_creation_input_tokens': turn.usage.cacheCreationInputTokens,
       'estimated_cost_usd': estimateCostUsd(turn.model, turn.usage),
+      ...turn.metadata,
     }),
   );
 }

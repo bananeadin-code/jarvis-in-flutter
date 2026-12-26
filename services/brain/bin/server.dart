@@ -6,15 +6,20 @@ import 'package:shelf/shelf_io.dart' as io;
 
 Future<void> main() async {
   final config = Config.fromEnvironment();
+  final registry = DeviceRegistry(File(config.devicesFile));
+  if (config.adminToken == null || config.adminToken!.isEmpty) {
+    stderr.writeln(
+      'JARVIS_ADMIN_TOKEN no está definido: las rutas /admin están desactivadas',
+    );
+  }
   final server = await io.serve(
-    buildApp(),
+    buildApp(registry: registry, adminToken: config.adminToken),
     InternetAddress.anyIPv4,
     config.port,
   );
   stdout.writeln(
     'Brain escuchando en el puerto ${server.port} (${config.environment})',
   );
-
   final shutdown = Completer<void>();
   for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm]) {
     signal.watch().listen((_) {

@@ -13,6 +13,8 @@ class Config {
     this.claudeExecutable = 'claude',
     this.jarvisHome = '.jarvis',
     this.maxSubscriptionUtilization = 0.8,
+    this.adminToken,
+    this.brainUrl = 'http://localhost:8080',
   });
 
   static const defaultModel = 'claude-opus-5-5';
@@ -31,8 +33,12 @@ class Config {
   final String claudeExecutable;
   final String jarvisHome;
   final double maxSubscriptionUtilization;
+  final String? adminToken;
+  final String brainUrl;
 
   bool get isProduction => environment == 'production';
+
+  String get devicesFile => '$jarvisHome/devices.json';
 
   String requireApiKey() {
     final key = anthropicApiKey;
@@ -79,6 +85,8 @@ class Config {
       jarvisHome:
           values['JARVIS_HOME'] ?? (home == null ? '.jarvis' : '$home/.jarvis'),
       maxSubscriptionUtilization: utilization,
+      adminToken: values['JARVIS_ADMIN_TOKEN'],
+      brainUrl: values['JARVIS_BRAIN_URL'] ?? 'http://localhost:$port',
     );
   }
 }

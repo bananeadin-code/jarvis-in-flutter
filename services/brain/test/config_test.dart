@@ -28,4 +28,29 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('configura el modelo con valores por defecto', () {
+    final config = Config.fromEnvironment({});
+    expect(config.model, Config.defaultModel);
+    expect(config.effort, 'low');
+    expect(config.requireApiKey, throwsStateError);
+  });
+
+  test('lee la API key, el modelo y el esfuerzo', () {
+    final config = Config.fromEnvironment({
+      'ANTHROPIC_API_KEY': 'clave',
+      'JARVIS_MODEL': 'claude-haiku-5-5',
+      'JARVIS_EFFORT': 'medium',
+    });
+    expect(config.requireApiKey(), 'clave');
+    expect(config.model, 'claude-haiku-5-5');
+    expect(config.effort, 'medium');
+  });
+
+  test('rechaza un esfuerzo inválido', () {
+    expect(
+      () => Config.fromEnvironment({'JARVIS_EFFORT': 'turbo'}),
+      throwsFormatException,
+    );
+  });
 }

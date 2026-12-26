@@ -1,5 +1,7 @@
 export 'src/app.dart' show buildApp;
 export 'src/assistant/persona.dart' show jarvisPersona;
+export 'src/auth/device_registry.dart'
+    show Device, DeviceRegistry, PairingResult;
 export 'src/config.dart' show Config;
 export 'src/llm/anthropic_api_provider.dart'
     show AnthropicApiException, AnthropicApiProvider;

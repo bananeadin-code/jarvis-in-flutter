@@ -1,7 +1,7 @@
 # ADR 0001: Monorepo con paquetes independientes
 
 - Estado: Aceptado
-- Fecha: 2026-12-26
+- Fecha: 2026-12-25
 
 ## Contexto
 El repo contiene una app Flutter (apps/mobile), un servidor Dart (services/brain)

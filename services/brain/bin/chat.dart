@@ -5,11 +5,8 @@ import 'package:jarvis_brain/jarvis_brain.dart';
 
 Future<void> main() async {
   final config = Config.fromEnvironment();
-  final provider = AnthropicApiProvider(
-    apiKey: config.requireApiKey(),
-    model: config.model,
-    effort: config.effort,
-  );
+  final provider = buildModelProvider(config);
+  stderr.writeln('Proveedor: ${provider.name}');
   final messages = <Map<String, Object?>>[];
   final lines = stdin.transform(utf8.decoder).transform(const LineSplitter());
 
@@ -40,10 +37,10 @@ Future<void> main() async {
             } else {
               messages.add(turn.toAssistantMessage());
             }
-            logUsage(turn, provider: provider.name, sink: stderr);
+            logUsage(turn, sink: stderr);
         }
       }
-    } on AnthropicApiException catch (error) {
+    } on Exception catch (error) {
       messages.removeLast();
       stderr.writeln('\n$error');
     }

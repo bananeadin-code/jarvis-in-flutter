@@ -3,5 +3,13 @@ export 'src/assistant/persona.dart' show jarvisPersona;
 export 'src/config.dart' show Config;
 export 'src/llm/anthropic_api_provider.dart'
     show AnthropicApiException, AnthropicApiProvider;
+export 'src/llm/claude_code_provider.dart'
+    show
+        ClaudeCodeException,
+        ClaudeCodeProvider,
+        SubscriptionLimits,
+        renderTranscript;
+export 'src/llm/fallback_provider.dart' show FallbackProvider;
 export 'src/llm/model_provider.dart';
+export 'src/llm/provider_factory.dart' show buildModelProvider;
 export 'src/llm/usage.dart' show estimateCostUsd, logUsage;

@@ -59,6 +59,9 @@ class AnthropicApiProvider implements ModelProvider {
   @override
   String get name => 'anthropic-api';
 
+  @override
+  bool get isAvailable => true;
+
   bool get _usesFallbacks => _fallbackModels.contains(model);
 
   @override
@@ -141,6 +144,7 @@ class AnthropicApiProvider implements ModelProvider {
     final order = blocks.keys.toList()..sort();
     yield TurnCompleted(
       ModelTurn(
+        provider: name,
         model: servedBy,
         content: [for (final index in order) blocks[index]!],
         stopReason: stopReason,

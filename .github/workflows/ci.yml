@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read            
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true 
+
+jobs:
+  mobile:
+    name: App (Flutter)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Formato
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Análisis
+        run: flutter analyze
+      - name: Tests
+        run: flutter test
+
+  dart:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package: [services/brain, packages/protocol]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart pub get
+      - name: Formato
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Análisis
+        run: dart analyze --fatal-infos
+      - name: Tests
+        run: dart test
+
+  brain-image:
+    name: Imagen Docker del Brain
+    needs: dart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: services/brain
+          push: false      

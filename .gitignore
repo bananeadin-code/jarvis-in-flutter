@@ -1,0 +1,10 @@
+.env
+.env.*
+*.jks
+*.keystore
+key.properties
+*.pem
+
+.idea/
+.vscode/
+.DS_Store

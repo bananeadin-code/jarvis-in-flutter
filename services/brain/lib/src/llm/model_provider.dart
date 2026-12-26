@@ -39,16 +39,20 @@ class ModelUsage {
 
 class ModelTurn {
   const ModelTurn({
+    required this.provider,
     required this.model,
     required this.content,
     required this.stopReason,
     required this.usage,
+    this.metadata = const {},
   });
 
+  final String provider;
   final String model;
   final List<Map<String, Object?>> content;
   final String? stopReason;
   final ModelUsage usage;
+  final Map<String, Object?> metadata;
 
   String get text => content
       .where((block) => block['type'] == 'text')
@@ -82,6 +86,8 @@ final class TurnCompleted extends ModelEvent {
 
 abstract interface class ModelProvider {
   String get name;
+
+  bool get isAvailable;
 
   Stream<ModelEvent> stream(ModelRequest request);
 

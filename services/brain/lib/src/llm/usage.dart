@@ -36,13 +36,13 @@ double? estimateCostUsd(String model, ModelUsage usage) {
   return total / 1000000;
 }
 
-void logUsage(ModelTurn turn, {required String provider, IOSink? sink}) {
+void logUsage(ModelTurn turn, {StringSink? sink}) {
   (sink ?? stdout).writeln(
     jsonEncode({
       'time': DateTime.now().toUtc().toIso8601String(),
       'level': 'info',
       'event': 'model_usage',
-      'provider': provider,
+      'provider': turn.provider,
       'model': turn.model,
       'stop_reason': turn.stopReason,
       'input_tokens': turn.usage.inputTokens,

@@ -53,4 +53,37 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('usa la API como proveedor por defecto', () {
+    final config = Config.fromEnvironment({'HOME': '/home/jarvis'});
+    expect(config.provider, 'api');
+    expect(config.jarvisHome, '/home/jarvis/.jarvis');
+    expect(config.maxSubscriptionUtilization, 0.8);
+  });
+
+  test('lee la configuración de la suscripción', () {
+    final config = Config.fromEnvironment({
+      'JARVIS_PROVIDER': 'subscription',
+      'CLAUDE_CODE_OAUTH_TOKEN': 'token',
+      'JARVIS_SUBSCRIPTION_MODEL': 'claude-sonnet-5-5',
+      'JARVIS_SUBSCRIPTION_MAX_UTILIZATION': '0.6',
+    });
+    expect(config.provider, 'subscription');
+    expect(config.claudeCodeOauthToken, 'token');
+    expect(config.subscriptionModel, 'claude-sonnet-5-5');
+    expect(config.maxSubscriptionUtilization, 0.6);
+  });
+
+  test('rechaza un proveedor o un límite inválidos', () {
+    expect(
+      () => Config.fromEnvironment({'JARVIS_PROVIDER': 'gratis'}),
+      throwsFormatException,
+    );
+    expect(
+      () => Config.fromEnvironment({
+        'JARVIS_SUBSCRIPTION_MAX_UTILIZATION': '1.5',
+      }),
+      throwsFormatException,
+    );
+  });
 }

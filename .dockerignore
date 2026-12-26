@@ -1,0 +1,8 @@
+*
+!packages/protocol
+!services/brain
+**/.dart_tool
+**/build
+**/output
+**/.env
+**/.env.*

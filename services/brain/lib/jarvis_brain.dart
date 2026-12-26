@@ -1,4 +1,5 @@
 export 'src/app.dart' show buildApp;
+export 'src/assistant/conversation_session.dart' show ConversationSession;
 export 'src/assistant/persona.dart' show jarvisPersona;
 export 'src/auth/device_registry.dart'
     show Device, DeviceRegistry, PairingResult;

@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]         
+
+permissions:
+  contents: write           
+
+jobs:
+  android:
+    name: APK firmado
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Tests
+        run: flutter test
+
+      - name: Preparar firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Falta el secreto del keystore"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=release.jks
+          EOF
+
+      - name: Compilar APK
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          flutter build apk --release \
+            --build-name "$VERSION" \
+            --build-number "${{ github.run_number }}"
+          mv build/app/outputs/flutter-apk/app-release.apk "jarvis-$GITHUB_REF_NAME.apk"
+          sha256sum "jarvis-$GITHUB_REF_NAME.apk" > "jarvis-$GITHUB_REF_NAME.apk.sha256"
+
+      - name: Publicar Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            apps/mobile/jarvis-*.apk
+            apps/mobile/jarvis-*.apk.sha256
+          generate_release_notes: true
+
+      - name: Limpiar llave
+        if: always()
+        run: rm -f android/app/release.jks android/key.properties

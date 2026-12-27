@@ -48,6 +48,14 @@ Future<void> main() async {
           stderr.writeln('[$provider]');
           pending = null;
           prompt();
+        case ToolRequest(:final callId, :final name):
+          stderr.writeln('[herramienta $name no disponible en la terminal]');
+          channel.sink.add(
+            ToolResult(
+              callId: callId,
+              error: 'El cliente de terminal no ejecuta herramientas.',
+            ).encode(),
+          );
         case ServerError(:final code, :final message):
           stdout.writeln();
           stderr.writeln('Error $code: $message');

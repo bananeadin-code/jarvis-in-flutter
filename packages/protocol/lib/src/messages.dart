@@ -41,6 +41,11 @@ String _string(Map<String, Object?> json, String key) {
   throw ProtocolException('Falta el campo "$key"');
 }
 
+Map<String, Object?>? _object(Map<String, Object?> json, String key) {
+  final value = json[key];
+  return value is Map<String, Object?> ? value : null;
+}
+
 sealed class ClientMessage {
   const ClientMessage();
 
@@ -52,6 +57,11 @@ sealed class ClientMessage {
         text: _string(json, 'text'),
       ),
       'cancel' => CancelReply(replyTo: _string(json, 'replyTo')),
+      'tool_result' => ToolResult(
+        callId: _string(json, 'callId'),
+        output: _object(json, 'output'),
+        error: json['error'] as String?,
+      ),
       final type => throw ProtocolException('Tipo desconocido: $type'),
     };
   }
@@ -72,6 +82,24 @@ final class UserMessage extends ClientMessage {
     'type': 'user_message',
     'id': id,
     'text': text,
+  };
+}
+
+final class ToolResult extends ClientMessage {
+  const ToolResult({required this.callId, this.output, this.error});
+
+  final String callId;
+  final Map<String, Object?>? output;
+  final String? error;
+
+  bool get ok => error == null;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'tool_result',
+    'callId': callId,
+    'output': ?output,
+    'error': ?error,
   };
 }
 
@@ -104,6 +132,12 @@ sealed class ServerMessage {
         text: _string(json, 'text'),
         provider: _string(json, 'provider'),
         model: _string(json, 'model'),
+      ),
+      'tool_request' => ToolRequest(
+        callId: _string(json, 'callId'),
+        replyTo: _string(json, 'replyTo'),
+        name: _string(json, 'name'),
+        input: _object(json, 'input') ?? const {},
       ),
       'error' => ServerError(
         replyTo: json['replyTo'] as String?,
@@ -173,6 +207,29 @@ final class AssistantDone extends ServerMessage {
     'text': text,
     'provider': provider,
     'model': model,
+  };
+}
+
+final class ToolRequest extends ServerMessage {
+  const ToolRequest({
+    required this.callId,
+    required this.replyTo,
+    required this.name,
+    required this.input,
+  });
+
+  final String callId;
+  final String replyTo;
+  final String name;
+  final Map<String, Object?> input;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'tool_request',
+    'callId': callId,
+    'replyTo': replyTo,
+    'name': name,
+    'input': input,
   };
 }
 

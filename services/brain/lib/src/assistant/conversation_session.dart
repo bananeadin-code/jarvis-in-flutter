@@ -7,6 +7,17 @@ import 'package:jarvis_protocol/jarvis_protocol.dart';
 import '../auth/secrets.dart';
 import '../llm/model_provider.dart';
 import '../llm/usage.dart';
+import '../tools/policy.dart';
+import '../tools/tool_registry.dart';
+
+class _Reply {
+  _Reply(this.id);
+
+  final String id;
+  StreamIterator<ModelEvent>? iterator;
+  Completer<ToolResult>? pendingTool;
+  var cancelled = false;
+}
 
 class ConversationSession {
   ConversationSession({
@@ -14,22 +25,31 @@ class ConversationSession {
     required this.system,
     required this.deviceName,
     required this._send,
+    ToolRegistry? tools,
+    this.policy = const PolicyEngine(),
     String? id,
     this.maxMessageLength = 4000,
+    this.maxToolRounds = 5,
+    this.toolTimeout = const Duration(seconds: 15),
     StringSink? log,
-  }) : id = id ?? generateId(),
+  }) : tools = tools ?? ToolRegistry(const []),
+       id = id ?? generateId(),
        _log = log ?? stdout;
 
   final ModelProvider provider;
   final String system;
   final String deviceName;
+  final ToolRegistry tools;
+  final PolicyEngine policy;
   final String id;
   final int maxMessageLength;
+  final int maxToolRounds;
+  final Duration toolTimeout;
   final void Function(String frame) _send;
   final StringSink _log;
   final _history = <Map<String, Object?>>[];
-  StreamSubscription<ModelEvent>? _reply;
-  String? _replyId;
+  final _pendingTools = <String, Completer<ToolResult>>{};
+  _Reply? _reply;
   var _closed = false;
 
   List<Map<String, Object?>> get history => List.unmodifiable(_history);
@@ -46,8 +66,9 @@ class ConversationSession {
     } finally {
       _closed = true;
       final reply = _reply;
-      _clearReply();
-      await reply?.cancel();
+      if (reply != null) {
+        await _abort(reply);
+      }
       _logEvent('session_ended');
     }
   }
@@ -70,126 +91,227 @@ class ConversationSession {
         _startReply(message);
       case CancelReply(:final replyTo):
         unawaited(_cancel(replyTo));
+      case ToolResult(:final callId):
+        _pendingTools.remove(callId)?.complete(message);
     }
   }
 
   void _startReply(UserMessage message) {
     if (_reply != null) {
-      _emit(
-        ServerError(
-          replyTo: message.id,
-          code: ErrorCodes.busy,
-          message: 'Jarvis todavía está respondiendo',
-        ),
-      );
+      _error(message.id, ErrorCodes.busy, 'Jarvis todavía está respondiendo');
       return;
     }
     final content = message.text.trim();
     if (content.isEmpty) {
-      _emit(
-        ServerError(
-          replyTo: message.id,
-          code: ErrorCodes.invalidMessage,
-          message: 'El mensaje está vacío',
-        ),
-      );
+      _error(message.id, ErrorCodes.invalidMessage, 'El mensaje está vacío');
       return;
     }
     if (content.length > maxMessageLength) {
-      _emit(
-        ServerError(
-          replyTo: message.id,
-          code: ErrorCodes.messageTooLong,
-          message: 'El mensaje supera $maxMessageLength caracteres',
-        ),
+      _error(
+        message.id,
+        ErrorCodes.messageTooLong,
+        'El mensaje supera $maxMessageLength caracteres',
       );
       return;
     }
+    final reply = _Reply(message.id);
+    _reply = reply;
+    unawaited(_runReply(reply, content));
+  }
 
+  Future<void> _runReply(_Reply reply, String content) async {
+    final snapshot = _history.length;
     _history.add({'role': 'user', 'content': content});
-    _replyId = message.id;
-    final request = ModelRequest(system: system, messages: List.of(_history));
-    _reply = provider
-        .stream(request)
-        .listen(
-          (event) {
-            switch (event) {
-              case TextDelta(:final text):
-                _emit(AssistantDelta(replyTo: message.id, text: text));
-              case TurnCompleted(:final turn):
-                _complete(message.id, turn);
-            }
-          },
-          onError: (Object error) {
-            _fail(message.id, error.toString());
-          },
-          onDone: () {
-            if (_replyId == message.id) {
-              _fail(message.id, 'El modelo terminó sin respuesta');
-            }
-          },
-          cancelOnError: true,
-        );
-  }
-
-  void _complete(String replyTo, ModelTurn turn) {
-    _clearReply();
-    logUsage(turn, sink: _log);
-    if (turn.stopReason == 'refusal' || turn.text.isEmpty) {
-      _history.removeLast();
-      _emit(
-        ServerError(
-          replyTo: replyTo,
-          code: ErrorCodes.refused,
-          message: 'Jarvis no puede responder a eso',
-        ),
+    final spoken = StringBuffer();
+    try {
+      for (var round = 0; round <= maxToolRounds; round++) {
+        final turn = await _streamTurn(reply, spoken);
+        if (reply.cancelled) {
+          return;
+        }
+        if (turn == null) {
+          throw StateError('El modelo terminó sin respuesta');
+        }
+        logUsage(turn, sink: _log);
+        if (turn.stopReason == 'refusal') {
+          _rollback(snapshot);
+          _error(
+            reply.id,
+            ErrorCodes.refused,
+            'Jarvis no puede responder a eso',
+          );
+          return;
+        }
+        _history.add(turn.toAssistantMessage());
+        final calls = turn.toolCalls;
+        if (turn.stopReason != 'tool_use' || calls.isEmpty) {
+          if (spoken.isEmpty) {
+            _rollback(snapshot);
+            _error(
+              reply.id,
+              ErrorCodes.refused,
+              'Jarvis no puede responder a eso',
+            );
+            return;
+          }
+          _emit(
+            AssistantDone(
+              replyTo: reply.id,
+              text: spoken.toString(),
+              provider: turn.provider,
+              model: turn.model,
+            ),
+          );
+          return;
+        }
+        final results = <Map<String, Object?>>[];
+        for (final call in calls) {
+          results.add(await _runTool(reply, call));
+          if (reply.cancelled) {
+            return;
+          }
+        }
+        _history.add({'role': 'user', 'content': results});
+      }
+      throw StateError('Demasiadas rondas de herramientas');
+    } catch (error) {
+      if (reply.cancelled) {
+        return;
+      }
+      _rollback(snapshot);
+      _logEvent('reply_failed', error.toString());
+      _error(
+        reply.id,
+        ErrorCodes.modelUnavailable,
+        'No pude obtener respuesta del modelo',
       );
-      return;
+    } finally {
+      if (_reply == reply) {
+        _reply = null;
+      }
     }
-    _history.add(turn.toAssistantMessage());
-    _emit(
-      AssistantDone(
-        replyTo: replyTo,
-        text: turn.text,
-        provider: turn.provider,
-        model: turn.model,
-      ),
-    );
   }
 
-  void _fail(String replyTo, String detail) {
-    _clearReply();
-    _history.removeLast();
-    _logEvent('reply_failed', detail);
+  Future<ModelTurn?> _streamTurn(_Reply reply, StringBuffer spoken) async {
+    final request = ModelRequest(
+      system: system,
+      messages: List.of(_history),
+      tools: tools.apiTools,
+    );
+    final iterator = StreamIterator(provider.stream(request));
+    reply.iterator = iterator;
+    var separated = spoken.isEmpty;
+    while (await iterator.moveNext()) {
+      switch (iterator.current) {
+        case TextDelta(:final text):
+          if (!separated) {
+            separated = true;
+            spoken.write(' ');
+            _emit(AssistantDelta(replyTo: reply.id, text: ' '));
+          }
+          spoken.write(text);
+          _emit(AssistantDelta(replyTo: reply.id, text: text));
+        case TurnCompleted(:final turn):
+          return turn;
+      }
+    }
+    return null;
+  }
+
+  Future<Map<String, Object?>> _runTool(
+    _Reply reply,
+    Map<String, Object?> call,
+  ) async {
+    final callId = call['id']! as String;
+    final name = call['name']! as String;
+    final rawInput = call['input'];
+    final input = rawInput is Map<String, Object?>
+        ? rawInput
+        : const <String, Object?>{};
+    final decision = policy.decide(tools[name]);
+    _logEvent('tool_call', '$name: ${decision.runtimeType}');
+    if (decision is Deny) {
+      return _toolResult(callId, decision.reason, isError: true);
+    }
+
+    final requestId = generateId();
+    final pending = Completer<ToolResult>();
+    _pendingTools[requestId] = pending;
+    reply.pendingTool = pending;
     _emit(
-      ServerError(
-        replyTo: replyTo,
-        code: ErrorCodes.modelUnavailable,
-        message: 'No pude obtener respuesta del modelo',
+      ToolRequest(
+        callId: requestId,
+        replyTo: reply.id,
+        name: name,
+        input: input,
       ),
     );
+    try {
+      final result = await pending.future.timeout(toolTimeout);
+      if (!result.ok) {
+        return _toolResult(callId, result.error!, isError: true);
+      }
+      return _toolResult(callId, jsonEncode(result.output ?? const {}));
+    } on TimeoutException {
+      return _toolResult(
+        callId,
+        'El teléfono no respondió a tiempo.',
+        isError: true,
+      );
+    } finally {
+      _pendingTools.remove(requestId);
+      reply.pendingTool = null;
+    }
+  }
+
+  Map<String, Object?> _toolResult(
+    String toolUseId,
+    String content, {
+    bool isError = false,
+  }) {
+    return {
+      'type': 'tool_result',
+      'tool_use_id': toolUseId,
+      'content': content,
+      if (isError) 'is_error': true,
+    };
   }
 
   Future<void> _cancel(String replyTo) async {
     final reply = _reply;
-    if (reply == null || _replyId != replyTo) {
+    if (reply == null || reply.id != replyTo) {
       return;
     }
-    _clearReply();
-    _history.removeLast();
-    await reply.cancel();
-    _emit(
-      ServerError(
-        replyTo: replyTo,
-        code: ErrorCodes.cancelled,
-        message: 'Respuesta cancelada',
-      ),
-    );
+    await _abort(reply);
+    _error(replyTo, ErrorCodes.cancelled, 'Respuesta cancelada');
   }
 
-  void _clearReply() {
+  Future<void> _abort(_Reply reply) async {
+    reply.cancelled = true;
     _reply = null;
-    _replyId = null;
+    final pending = reply.pendingTool;
+    if (pending != null && !pending.isCompleted) {
+      pending.complete(
+        const ToolResult(callId: 'cancelado', error: 'Respuesta cancelada'),
+      );
+    }
+    await reply.iterator?.cancel();
+    final lastUser = _history.lastIndexWhere(
+      (message) => message['role'] == 'user' && message['content'] is String,
+    );
+    if (lastUser != -1) {
+      _rollback(lastUser);
+    }
+  }
+
+  void _rollback(int length) {
+    if (_history.length > length) {
+      _history.removeRange(length, _history.length);
+    }
+  }
+
+  void _error(String? replyTo, String code, String message) {
+    _emit(ServerError(replyTo: replyTo, code: code, message: message));
   }
 
   void _emit(ServerMessage message) {

@@ -130,6 +130,44 @@ void main() {
     expect(container.read(credentialsProvider).value, isNull);
   });
 
+  test(
+    'ejecuta la herramienta que pide el Brain y devuelve el resultado',
+    () async {
+      link.ready();
+
+      link.reply(
+        const ToolRequest(
+          callId: 'c1',
+          replyTo: 'm1',
+          name: 'device_time',
+          input: {},
+        ),
+      );
+      await pumpEventQueue();
+
+      final result = link.sent.whereType<ToolResult>().single;
+      expect(result.callId, 'c1');
+      expect(result.ok, isTrue);
+      expect(result.output, contains('fechaHora'));
+    },
+  );
+
+  test('rechaza una herramienta que el teléfono no tiene', () async {
+    link.ready();
+
+    link.reply(
+      const ToolRequest(
+        callId: 'c2',
+        replyTo: 'm1',
+        name: 'borrar_todo',
+        input: {},
+      ),
+    );
+    await pumpEventQueue();
+
+    expect(link.sent.whereType<ToolResult>().single.ok, isFalse);
+  });
+
   test('no envía si no hay conexión', () {
     controller().send('Hola');
 

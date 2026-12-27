@@ -1,9 +1,11 @@
 export 'src/app.dart' show buildApp;
 export 'src/assistant/conversation_session.dart' show ConversationSession;
 export 'src/assistant/persona.dart' show jarvisPersona;
+export 'src/tools/mcp_server.dart' show McpToolServer;
 export 'src/tools/policy.dart' show Allow, Deny, PolicyDecision, PolicyEngine;
 export 'src/tools/tool_registry.dart'
     show RiskLevel, ToolDefinition, ToolRegistry, deviceTools;
+export 'src/tools/tool_executor.dart' show ToolExecutor, ToolOutcome;
 export 'src/auth/device_registry.dart'
     show Device, DeviceRegistry, PairingResult;
 export 'src/config.dart' show Config;

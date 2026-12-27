@@ -12,12 +12,18 @@ Future<void> main() async {
       'JARVIS_ADMIN_TOKEN no está definido: las rutas /admin están desactivadas',
     );
   }
-  final provider = buildModelProvider(config);
+  final tools = deviceTools;
+  final toolServer = McpToolServer(tools);
+  if (config.provider == 'subscription') {
+    await toolServer.start();
+  }
+  final provider = buildModelProvider(config, toolServer: toolServer);
   final server = await io.serve(
     buildApp(
       registry: registry,
       adminToken: config.adminToken,
       provider: provider,
+      tools: tools,
     ),
     InternetAddress.anyIPv4,
     config.port,
@@ -39,5 +45,6 @@ Future<void> main() async {
   stdout.writeln('Apagando el Brain');
   await server.close();
   provider.close();
+  await toolServer.close();
   exit(0);
 }

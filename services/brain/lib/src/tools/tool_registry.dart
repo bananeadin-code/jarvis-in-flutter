@@ -22,6 +22,12 @@ class ToolDefinition {
     'description': description,
     'input_schema': inputSchema,
   };
+
+  Map<String, Object?> toMcpTool() => {
+    'name': name,
+    'description': description,
+    'inputSchema': inputSchema,
+  };
 }
 
 class ToolRegistry {
@@ -37,6 +43,11 @@ class ToolRegistry {
   List<Map<String, Object?>> get apiTools => [
     for (final tool in _tools.values)
       if (tool.risk != RiskLevel.forbidden) tool.toApiTool(),
+  ];
+
+  List<Map<String, Object?>> get mcpTools => [
+    for (final tool in _tools.values)
+      if (tool.risk != RiskLevel.forbidden) tool.toMcpTool(),
   ];
 }
 

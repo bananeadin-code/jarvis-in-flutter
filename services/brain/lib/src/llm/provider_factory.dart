@@ -5,8 +5,9 @@ import 'anthropic_api_provider.dart';
 import 'claude_code_provider.dart';
 import 'fallback_provider.dart';
 import 'model_provider.dart';
+import '../tools/mcp_server.dart';
 
-ModelProvider buildModelProvider(Config config) {
+ModelProvider buildModelProvider(Config config, {McpToolServer? toolServer}) {
   final apiKey = config.anthropicApiKey;
   final api = apiKey == null || apiKey.isEmpty
       ? null
@@ -39,6 +40,7 @@ ModelProvider buildModelProvider(Config config) {
     effort: config.effort,
     executable: config.claudeExecutable,
     maxUtilization: config.maxSubscriptionUtilization,
+    toolServer: toolServer,
   );
   return api == null ? subscription : FallbackProvider(subscription, api);
 }

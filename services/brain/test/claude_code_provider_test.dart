@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:http/http.dart' as http;
 
 import 'package:jarvis_brain/jarvis_brain.dart';
 import 'package:test/test.dart';
@@ -10,6 +13,7 @@ Future<String> fakeClaude(String output) async {
   await script.writeAsString('''
 #!/bin/sh
 cat > "\$(dirname "\$0")/stdin.txt"
+printf '%s\n' "\$@" > "\$(dirname "\$0")/args.txt"
 env | cut -d= -f1 | sort > "\$(dirname "\$0")/env.txt"
 cat <<'EOF'
 $output
@@ -19,13 +23,14 @@ EOF
   return script.path;
 }
 
-ClaudeCodeProvider providerFor(String executable) {
+ClaudeCodeProvider providerFor(String executable, {McpToolServer? toolServer}) {
   return ClaudeCodeProvider(
     oauthToken: 'token-de-prueba',
     workingDirectory: temp.path,
     configDirectory: temp.path,
     model: 'claude-opus-5-5',
     executable: executable,
+    toolServer: toolServer,
   );
 }
 
@@ -147,5 +152,95 @@ void main() {
       'Mensaje actual del usuario:\n'
       '¿qué hora es?',
     );
+  });
+
+  test('omite del historial los mensajes sin texto', () {
+    final transcript = renderTranscript([
+      {'role': 'user', 'content': 'hola'},
+      {
+        'role': 'user',
+        'content': [
+          {'type': 'tool_result', 'tool_use_id': 't1', 'content': '{}'},
+        ],
+      },
+      {'role': 'user', 'content': 'gracias'},
+    ]);
+
+    expect(transcript, isNot(contains('Usuario: \n')));
+  });
+
+  test(
+    'da las herramientas por MCP con un permiso que caduca al terminar',
+    () async {
+      final server = McpToolServer(deviceTools);
+      await server.start();
+      addTearDown(server.close);
+      final provider = providerFor(
+        await fakeClaude(
+          '''
+{"type":"stream_event","event":{"type":"message_start"}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Déjeme ver."}}}
+{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"}}}
+{"type":"stream_event","event":{"type":"message_start"}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Son las diez."}}}
+{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}
+{"type":"result","subtype":"success","is_error":false,"result":"Son las diez."}''',
+        ),
+        toolServer: server,
+      );
+
+      final events = await provider
+          .stream(
+            ModelRequest(
+              system: 'sistema',
+              messages: const [
+                {'role': 'user', 'content': 'hola'},
+              ],
+              tools: deviceTools.apiTools,
+              runTool: (name, input) async => const ToolOutcome('{}'),
+            ),
+          )
+          .toList();
+
+      final turn = events.whereType<TurnCompleted>().single.turn;
+      expect(turn.text, 'Déjeme ver. Son las diez.');
+      expect(turn.stopReason, 'end_turn');
+
+      final args = await File('${temp.path}/args.txt').readAsLines();
+      expect(
+        args,
+        containsAllInOrder(['--allowedTools', 'mcp__jarvis__device_time']),
+      );
+      final config = jsonDecode(
+        args[args.indexOf('--mcp-config') + 1],
+      ) as Map<String, Object?>;
+      final jarvis = (config['mcpServers']! as Map)['jarvis'] as Map;
+      expect(jarvis['url'], server.url.toString());
+
+      final authorization = (jarvis['headers'] as Map)['Authorization'];
+      final response = await http.post(
+        server.url,
+        headers: {'authorization': authorization as String},
+        body: jsonEncode({'jsonrpc': '2.0', 'id': 1, 'method': 'ping'}),
+      );
+      expect(response.statusCode, 401);
+    },
+  );
+
+  test('sin herramientas no configura MCP', () async {
+    final server = McpToolServer(deviceTools);
+    await server.start();
+    addTearDown(server.close);
+    final provider = providerFor(
+      await fakeClaude(
+        '{"type":"result","subtype":"success","is_error":false,"result":"ok"}',
+      ),
+      toolServer: server,
+    );
+
+    await provider.stream(request).toList();
+
+    final args = await File('${temp.path}/args.txt').readAsLines();
+    expect(args, isNot(contains('--mcp-config')));
   });
 }

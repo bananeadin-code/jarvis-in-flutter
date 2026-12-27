@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../tools/mcp_server.dart';
 import 'model_provider.dart';
 
 class ClaudeCodeException implements Exception {
@@ -61,8 +62,12 @@ String renderTranscript(List<Map<String, Object?>> messages) {
     'Historial de la conversación hasta ahora:\n',
   );
   for (final message in messages.sublist(0, messages.length - 1)) {
+    final text = _textOf(message);
+    if (text.isEmpty) {
+      continue;
+    }
     final speaker = message['role'] == 'assistant' ? 'Jarvis' : 'Usuario';
-    transcript.writeln('$speaker: ${_textOf(message)}');
+    transcript.writeln('$speaker: $text');
   }
   transcript
     ..writeln()
@@ -96,6 +101,7 @@ class ClaudeCodeProvider implements ModelProvider {
     this.effort = 'low',
     this.executable = 'claude',
     this.maxUtilization = 0.8,
+    this.toolServer,
   });
 
   static const _inheritedVariables = ['PATH', 'HOME', 'LANG', 'TZ'];
@@ -106,6 +112,7 @@ class ClaudeCodeProvider implements ModelProvider {
   final String workingDirectory;
   final String configDirectory;
   final double maxUtilization;
+  final McpToolServer? toolServer;
   final String _oauthToken;
   SubscriptionLimits? _limits;
 
@@ -128,13 +135,30 @@ class ClaudeCodeProvider implements ModelProvider {
 
   @override
   Stream<ModelEvent> stream(ModelRequest request) async* {
-    final process = await Process.start(
-      executable,
-      _arguments(request.system),
-      workingDirectory: workingDirectory,
-      environment: _environment(),
-      includeParentEnvironment: false,
-    );
+    final server = toolServer;
+    final runTool = request.runTool;
+    final grant = server != null && runTool != null && request.tools.isNotEmpty
+        ? server.grant(runTool)
+        : null;
+    final Process process;
+    try {
+      process = await Process.start(
+        executable,
+        [
+          ..._arguments(request.system),
+          if (server != null && grant != null)
+            ..._toolArguments(server, grant, request.tools),
+        ],
+        workingDirectory: workingDirectory,
+        environment: _environment(),
+        includeParentEnvironment: false,
+      );
+    } catch (_) {
+      if (grant != null) {
+        server?.revoke(grant);
+      }
+      rethrow;
+    }
     try {
       final errors = process.stderr.transform(utf8.decoder).join();
       process.stdin.write(renderTranscript(request.messages));
@@ -164,6 +188,11 @@ class ClaudeCodeProvider implements ModelProvider {
           case 'stream_event':
             final event = data['event'];
             if (event is! Map<String, Object?>) {
+              continue;
+            }
+            if (event['type'] == 'message_start' && text.isNotEmpty) {
+              text.write(' ');
+              yield const TextDelta(' ');
               continue;
             }
             final delta = event['delta'];
@@ -214,7 +243,9 @@ class ClaudeCodeProvider implements ModelProvider {
           content: [
             {'type': 'text', 'text': reply},
           ],
-          stopReason: stopReason ?? 'end_turn',
+          stopReason: stopReason == null || stopReason == 'tool_use'
+              ? 'end_turn'
+              : stopReason,
           usage: usage is Map<String, Object?>
               ? const ModelUsage().merge(usage)
               : const ModelUsage(),
@@ -229,8 +260,24 @@ class ClaudeCodeProvider implements ModelProvider {
       );
     } finally {
       process.kill();
+      if (grant != null) {
+        server?.revoke(grant);
+      }
     }
   }
+
+  List<String> _toolArguments(
+    McpToolServer server,
+    String grant,
+    List<Map<String, Object?>> tools,
+  ) => [
+    '--mcp-config',
+    jsonEncode(server.clientConfig(grant)),
+    '--allowedTools',
+    tools
+        .map((tool) => McpToolServer.toolName(tool['name']! as String))
+        .join(','),
+  ];
 
   List<String> _arguments(String system) => [
     '-p',

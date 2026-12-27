@@ -112,4 +112,75 @@ void main() {
     expect(sent.whereType<AssistantDone>(), hasLength(1));
     await frames.close();
   });
+
+  Stream<ModelEvent> internalLoop(
+    ModelRequest request,
+    List<ToolOutcome> outcomes, {
+    int calls = 1,
+  }) async* {
+    for (var i = 0; i < calls; i++) {
+      outcomes.add(await request.runTool!('device_time', const {}));
+    }
+    yield* answer('Listo, señor.');
+  }
+
+  test(
+    'el proveedor con bucle propio usa la misma política y el teléfono',
+    () async {
+      final outcomes = <ToolOutcome>[];
+      provider = ScriptedProvider((request) => internalLoop(request, outcomes));
+      final session = start(deviceTools);
+
+      frames.add(const UserMessage(id: 'm1', text: '¿Qué hora es?').encode());
+      await pumpEventQueue();
+      final request = sent.whereType<ToolRequest>().single;
+      frames.add(
+        ToolResult(callId: request.callId, output: {'hora': '10:00'}).encode(),
+      );
+      await pumpEventQueue();
+
+      expect(outcomes.single.isError, isFalse);
+      expect(jsonDecode(outcomes.single.content), {'hora': '10:00'});
+      expect(sent.whereType<AssistantDone>().single.text, 'Listo, señor.');
+      expect(session.history, hasLength(2));
+      await frames.close();
+    },
+  );
+
+  test('el proveedor con bucle propio no se salta la política', () async {
+    final outcomes = <ToolOutcome>[];
+    provider = ScriptedProvider((request) => internalLoop(request, outcomes));
+    start(
+      ToolRegistry(const [
+        ToolDefinition(
+          name: 'device_time',
+          description: 'prueba',
+          risk: RiskLevel.critical,
+        ),
+      ]),
+    );
+
+    frames.add(const UserMessage(id: 'm1', text: '¿Qué hora es?').encode());
+    await pumpEventQueue();
+
+    expect(sent.whereType<ToolRequest>(), isEmpty);
+    expect(outcomes.single.isError, isTrue);
+    await frames.close();
+  });
+
+  test('corta las herramientas al pasar el límite por respuesta', () async {
+    final outcomes = <ToolOutcome>[];
+    provider = ScriptedProvider(
+      (request) => internalLoop(request, outcomes, calls: 11),
+    );
+    start(deviceTools, timeout: const Duration(milliseconds: 5));
+
+    frames.add(const UserMessage(id: 'm1', text: '¿Qué hora es?').encode());
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await pumpEventQueue();
+
+    expect(sent.whereType<ToolRequest>(), hasLength(10));
+    expect(outcomes.last.content, contains('límite'));
+    await frames.close();
+  });
 }

@@ -9,12 +9,14 @@ import 'http/device_routes.dart';
 import 'http/health.dart';
 import 'http/middleware.dart';
 import 'llm/model_provider.dart';
+import 'tools/tool_registry.dart';
 
 Handler buildApp({
   required DeviceRegistry registry,
   String? adminToken,
   ModelProvider? provider,
   String system = jarvisPersona,
+  ToolRegistry? tools,
 }) {
   final authenticated = const Pipeline().addMiddleware(requireDevice(registry));
   final admin = const Pipeline()
@@ -31,7 +33,11 @@ Handler buildApp({
     router.get(
       '/ws',
       authenticated.addHandler(
-        conversationSocket(provider: provider, system: system),
+        conversationSocket(
+          provider: provider,
+          system: system,
+          tools: tools ?? deviceTools,
+        ),
       ),
     );
   }

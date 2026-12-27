@@ -1,0 +1,115 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:jarvis_brain/jarvis_brain.dart';
+import 'package:jarvis_protocol/jarvis_protocol.dart';
+import 'package:test/test.dart';
+
+import 'support/scripted_provider.dart';
+
+ModelTurn toolTurn(String name) {
+  return ModelTurn(
+    provider: 'guion',
+    model: 'modelo-de-prueba',
+    content: [
+      {
+        'type': 'tool_use',
+        'id': 'toolu_1',
+        'name': name,
+        'input': <String, Object?>{},
+      },
+    ],
+    stopReason: 'tool_use',
+    usage: const ModelUsage(),
+  );
+}
+
+Map<String, Object?> toolBlock(ModelRequest request) {
+  final content = request.messages[2]['content']! as List<Object?>;
+  return content.single! as Map<String, Object?>;
+}
+
+void main() {
+  late StreamController<Object?> frames;
+  late List<ServerMessage> sent;
+  late ScriptedProvider provider;
+
+  ConversationSession start(ToolRegistry tools, {Duration? timeout}) {
+    frames = StreamController<Object?>();
+    sent = [];
+    final session = ConversationSession(
+      provider: provider,
+      system: 'sistema',
+      deviceName: 'Galaxy A53',
+      send: (String frame) => sent.add(ServerMessage.decode(frame)),
+      tools: tools,
+      toolTimeout: timeout ?? const Duration(seconds: 5),
+      log: StringBuffer(),
+    );
+    unawaited(session.run(frames.stream));
+    return session;
+  }
+
+  setUp(() {
+    provider = ScriptedProvider((request) {
+      if (provider.requests.length == 1) {
+        return Stream.value(TurnCompleted(toolTurn('device_time')));
+      }
+      return answer('Son las diez, señor.');
+    });
+  });
+
+  test('pide la herramienta al teléfono y responde con el resultado', () async {
+    final session = start(deviceTools);
+
+    frames.add(const UserMessage(id: 'm1', text: '¿Qué hora es?').encode());
+    await pumpEventQueue();
+
+    final request = sent.whereType<ToolRequest>().single;
+    expect(request.name, 'device_time');
+    expect(request.replyTo, 'm1');
+
+    frames.add(
+      ToolResult(callId: request.callId, output: {'hora': '10:00'}).encode(),
+    );
+    await pumpEventQueue();
+
+    expect(sent.whereType<AssistantDone>().single.text, 'Son las diez, señor.');
+    final block = toolBlock(provider.requests.last);
+    expect(jsonDecode(block['content']! as String), {'hora': '10:00'});
+    expect(session.history, hasLength(4));
+    await frames.close();
+  });
+
+  test('el motor de políticas bloquea sin preguntar al teléfono', () async {
+    start(
+      ToolRegistry(const [
+        ToolDefinition(
+          name: 'device_time',
+          description: 'prueba',
+          risk: RiskLevel.confirm,
+        ),
+      ]),
+    );
+
+    frames.add(const UserMessage(id: 'm1', text: '¿Qué hora es?').encode());
+    await pumpEventQueue();
+
+    expect(sent.whereType<ToolRequest>(), isEmpty);
+    expect(toolBlock(provider.requests.last)['is_error'], isTrue);
+    expect(sent.whereType<AssistantDone>(), hasLength(1));
+    await frames.close();
+  });
+
+  test('si el teléfono no responde, el modelo recibe el error', () async {
+    start(deviceTools, timeout: const Duration(milliseconds: 20));
+
+    frames.add(const UserMessage(id: 'm1', text: '¿Qué hora es?').encode());
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    await pumpEventQueue();
+
+    expect(toolBlock(provider.requests.last)['is_error'], isTrue);
+    expect(sent.whereType<AssistantDone>(), hasLength(1));
+    await frames.close();
+  });
+}

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jarvis_protocol/jarvis_protocol.dart';
 
+import '../tools/device_tools.dart';
+
 import '../pairing/credentials_controller.dart';
 import 'brain_link.dart';
 
@@ -147,6 +149,8 @@ class ConversationController extends Notifier<ConversationState> {
 
   void _onMessage(ServerMessage message) {
     switch (message) {
+      case ToolRequest():
+        unawaited(_runTool(message));
       case SessionReady():
         break;
       case AssistantDelta(:final replyTo, :final text):
@@ -188,6 +192,30 @@ class ConversationController extends Notifier<ConversationState> {
           _notice(describeError(code));
         }
     }
+  }
+
+  Future<void> _runTool(ToolRequest request) async {
+    final tool = ref.read(deviceToolsProvider)[request.name];
+    ToolResult result;
+    if (tool == null) {
+      result = ToolResult(
+        callId: request.callId,
+        error: 'Esa herramienta no está disponible en el teléfono.',
+      );
+    } else {
+      try {
+        result = ToolResult(
+          callId: request.callId,
+          output: await tool(request.input),
+        );
+      } on Exception {
+        result = ToolResult(
+          callId: request.callId,
+          error: 'La herramienta falló en el teléfono.',
+        );
+      }
+    }
+    _link?.send(result);
   }
 
   List<ChatEntry> _finishStreaming(List<ChatEntry> entries) {

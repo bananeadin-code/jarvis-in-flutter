@@ -30,6 +30,12 @@ void main() {
         model: 'claude-opus-5-5',
       ),
       const ServerError(code: ErrorCodes.busy, message: 'Ocupado'),
+      const ToolRequest(
+        callId: 'c1',
+        replyTo: 'm1',
+        name: 'device_time',
+        input: {'formato': 'corto'},
+      ),
     ];
 
     for (final message in messages) {
@@ -37,6 +43,30 @@ void main() {
       expect(decoded.runtimeType, message.runtimeType);
       expect(decoded.toJson(), message.toJson());
     }
+  });
+
+  test('el resultado de una herramienta distingue éxito y error', () {
+    final ok = ClientMessage.decode(
+      const ToolResult(callId: 'c1', output: {'hora': '10:00'}).encode(),
+    );
+    final failed = ClientMessage.decode(
+      const ToolResult(callId: 'c2', error: 'sin permiso').encode(),
+    );
+
+    expect(
+      ok,
+      isA<ToolResult>().having((m) => m.ok, 'ok', isTrue).having(
+        (m) => m.output,
+        'output',
+        {'hora': '10:00'},
+      ),
+    );
+    expect(
+      failed,
+      isA<ToolResult>()
+          .having((m) => m.ok, 'ok', isFalse)
+          .having((m) => m.error, 'error', 'sin permiso'),
+    );
   });
 
   test('rechaza JSON inválido, tipos desconocidos y campos faltantes', () {

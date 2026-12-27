@@ -262,6 +262,7 @@ class ClaudeCodeProvider implements ModelProvider {
       for (final key in _inheritedVariables) key: ?parent[key],
       'CLAUDE_CONFIG_DIR': configDirectory,
       'CLAUDE_CODE_OAUTH_TOKEN': _oauthToken,
+      'DISABLE_UPDATES': '1',
     };
   }
 }

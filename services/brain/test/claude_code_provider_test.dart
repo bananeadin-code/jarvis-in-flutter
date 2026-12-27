@@ -90,6 +90,7 @@ void main() {
     final variables = await File('${temp.path}/env.txt').readAsLines();
     expect(variables, contains('CLAUDE_CODE_OAUTH_TOKEN'));
     expect(variables, contains('CLAUDE_CONFIG_DIR'));
+    expect(variables, contains('DISABLE_UPDATES'));
     expect(variables, isNot(contains('ANTHROPIC_API_KEY')));
   });
 

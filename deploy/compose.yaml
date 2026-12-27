@@ -1,0 +1,28 @@
+services:
+  brain:
+    image: ghcr.io/bananeadin-code/jarvis-brain:${JARVIS_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      JARVIS_ENV: production
+      PORT: "8080"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - brain-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 640m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  brain-data:

@@ -53,8 +53,8 @@ class DeviceSpeechInput implements SpeechInput {
         partialResults: true,
         cancelOnError: true,
         listenMode: ListenMode.dictation,
-        pauseFor: const Duration(seconds: 2),
-        listenFor: const Duration(seconds: 30),
+        pauseFor: const Duration(seconds: 5),
+        listenFor: const Duration(seconds: 60),
       ),
     );
   }

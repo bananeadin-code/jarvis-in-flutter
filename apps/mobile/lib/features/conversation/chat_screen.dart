@@ -70,19 +70,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ],
             ),
           ),
-          if (listening || voice.error != null)
+          if (listening)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      voice.transcript.isEmpty
+                          ? 'Te escucho…'
+                          : voice.transcript,
+                      key: const Key('chat-transcript'),
+                      style: TextStyle(color: colors.primary),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('chat-edit'),
+                    onPressed: () async {
+                      final text = await voiceController.takeTranscript();
+                      _input.text = text;
+                    },
+                    child: const Text('Editar'),
+                  ),
+                  TextButton(
+                    key: const Key('chat-discard'),
+                    onPressed: voiceController.discardDictation,
+                    child: const Text('Descartar'),
+                  ),
+                ],
+              ),
+            )
+          else if (voice.error != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                voice.error ??
-                    (voice.transcript.isEmpty
-                        ? 'Te escucho…'
-                        : voice.transcript),
-                key: const Key('chat-transcript'),
-                style: TextStyle(
-                  color: voice.error != null ? colors.error : colors.primary,
-                ),
-              ),
+              child: Text(voice.error!, style: TextStyle(color: colors.error)),
             ),
           SafeArea(
             top: false,
@@ -92,11 +113,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 children: [
                   IconButton(
                     key: const Key('chat-mic'),
-                    tooltip: listening ? 'Dejar de escuchar' : 'Hablar',
+                    tooltip: listening ? 'Enviar ahora' : 'Hablar',
                     onPressed: online ? voiceController.toggleListening : null,
                     icon: Icon(
-                      listening ? Icons.stop : Icons.mic,
-                      color: listening ? colors.error : colors.primary,
+                      listening ? Icons.check_circle : Icons.mic,
+                      color: colors.primary,
                     ),
                   ),
                   Expanded(

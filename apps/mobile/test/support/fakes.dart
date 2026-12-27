@@ -67,6 +67,7 @@ class FakeSpeechInput implements SpeechInput {
   void Function()? _onDone;
   var listening = false;
   var stopped = false;
+  var sessions = 0;
 
   @override
   Future<bool> initialize() async => available;
@@ -77,6 +78,7 @@ class FakeSpeechInput implements SpeechInput {
     required void Function() onDone,
   }) async {
     listening = true;
+    sessions++;
     _onResult = onResult;
     _onDone = onDone;
   }
@@ -89,10 +91,11 @@ class FakeSpeechInput implements SpeechInput {
 
   void hear(String text, {bool isFinal = false}) {
     _onResult?.call(text, isFinal);
-    if (isFinal) {
-      listening = false;
-      _onDone?.call();
-    }
+  }
+
+  void cutByAndroid() {
+    listening = false;
+    _onDone?.call();
   }
 }
 

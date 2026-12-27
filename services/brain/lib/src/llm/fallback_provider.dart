@@ -21,8 +21,15 @@ class FallbackProvider implements ModelProvider {
   Stream<ModelEvent> stream(ModelRequest request) async* {
     if (primary.isAvailable) {
       var started = false;
+      final runTool = request.runTool;
+      final tracked = runTool == null
+          ? request
+          : request.withToolExecutor((name, input) {
+              started = true;
+              return runTool(name, input);
+            });
       try {
-        await for (final event in primary.stream(request)) {
+        await for (final event in primary.stream(tracked)) {
           if (event is TextDelta) {
             started = true;
           }

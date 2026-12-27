@@ -9,13 +9,15 @@ import '../llm/model_provider.dart';
 import '../llm/usage.dart';
 import '../tools/policy.dart';
 import '../tools/tool_registry.dart';
+import '../tools/tool_executor.dart';
 
 class _Reply {
   _Reply(this.id);
 
   final String id;
   StreamIterator<ModelEvent>? iterator;
-  Completer<ToolResult>? pendingTool;
+  final pendingTools = <Completer<ToolResult>>{};
+  var toolCalls = 0;
   var cancelled = false;
 }
 
@@ -30,6 +32,7 @@ class ConversationSession {
     String? id,
     this.maxMessageLength = 4000,
     this.maxToolRounds = 5,
+    this.maxToolCalls = 10,
     this.toolTimeout = const Duration(seconds: 15),
     StringSink? log,
   }) : tools = tools ?? ToolRegistry(const []),
@@ -44,6 +47,7 @@ class ConversationSession {
   final String id;
   final int maxMessageLength;
   final int maxToolRounds;
+  final int maxToolCalls;
   final Duration toolTimeout;
   final void Function(String frame) _send;
   final StringSink _log;
@@ -197,6 +201,7 @@ class ConversationSession {
       system: system,
       messages: List.of(_history),
       tools: tools.apiTools,
+      runTool: (name, input) => _execute(reply, name, input),
     );
     final iterator = StreamIterator(provider.stream(request));
     reply.iterator = iterator;
@@ -222,22 +227,43 @@ class ConversationSession {
     _Reply reply,
     Map<String, Object?> call,
   ) async {
-    final callId = call['id']! as String;
-    final name = call['name']! as String;
     final rawInput = call['input'];
-    final input = rawInput is Map<String, Object?>
-        ? rawInput
-        : const <String, Object?>{};
-    final decision = policy.decide(tools[name]);
+    final outcome = await _execute(
+      reply,
+      call['name']! as String,
+      rawInput is Map<String, Object?> ? rawInput : const {},
+    );
+    return {
+      'type': 'tool_result',
+      'tool_use_id': call['id']! as String,
+      'content': outcome.content,
+      if (outcome.isError) 'is_error': true,
+    };
+  }
+
+  Future<ToolOutcome> _execute(
+    _Reply reply,
+    String name,
+    Map<String, Object?> input,
+  ) async {
+    if (reply.cancelled) {
+      return const ToolOutcome('Respuesta cancelada.', isError: true);
+    }
+    reply.toolCalls++;
+    final decision = reply.toolCalls > maxToolCalls
+        ? const Deny(
+            'Se alcanzó el límite de herramientas para esta respuesta.',
+          )
+        : policy.decide(tools[name]);
     _logEvent('tool_call', '$name: ${decision.runtimeType}');
     if (decision is Deny) {
-      return _toolResult(callId, decision.reason, isError: true);
+      return ToolOutcome(decision.reason, isError: true);
     }
 
     final requestId = generateId();
     final pending = Completer<ToolResult>();
     _pendingTools[requestId] = pending;
-    reply.pendingTool = pending;
+    reply.pendingTools.add(pending);
     _emit(
       ToolRequest(
         callId: requestId,
@@ -249,32 +275,18 @@ class ConversationSession {
     try {
       final result = await pending.future.timeout(toolTimeout);
       if (!result.ok) {
-        return _toolResult(callId, result.error!, isError: true);
+        return ToolOutcome(result.error!, isError: true);
       }
-      return _toolResult(callId, jsonEncode(result.output ?? const {}));
+      return ToolOutcome(jsonEncode(result.output ?? const {}));
     } on TimeoutException {
-      return _toolResult(
-        callId,
+      return const ToolOutcome(
         'El teléfono no respondió a tiempo.',
         isError: true,
       );
     } finally {
       _pendingTools.remove(requestId);
-      reply.pendingTool = null;
+      reply.pendingTools.remove(pending);
     }
-  }
-
-  Map<String, Object?> _toolResult(
-    String toolUseId,
-    String content, {
-    bool isError = false,
-  }) {
-    return {
-      'type': 'tool_result',
-      'tool_use_id': toolUseId,
-      'content': content,
-      if (isError) 'is_error': true,
-    };
   }
 
   Future<void> _cancel(String replyTo) async {
@@ -289,11 +301,12 @@ class ConversationSession {
   Future<void> _abort(_Reply reply) async {
     reply.cancelled = true;
     _reply = null;
-    final pending = reply.pendingTool;
-    if (pending != null && !pending.isCompleted) {
-      pending.complete(
-        const ToolResult(callId: 'cancelado', error: 'Respuesta cancelada'),
-      );
+    for (final pending in List.of(reply.pendingTools)) {
+      if (!pending.isCompleted) {
+        pending.complete(
+          const ToolResult(callId: 'cancelado', error: 'Respuesta cancelada'),
+        );
+      }
     }
     await reply.iterator?.cancel();
     final lastUser = _history.lastIndexWhere(

@@ -48,6 +48,23 @@ class FakeProvider implements ModelProvider {
 
 const request = ModelRequest(system: 'sistema', messages: []);
 
+class ToolThenFailProvider implements ModelProvider {
+  @override
+  String get name => 'suscripcion';
+
+  @override
+  bool get isAvailable => true;
+
+  @override
+  Stream<ModelEvent> stream(ModelRequest request) async* {
+    await request.runTool!('device_time', const {});
+    throw Exception('se cayó');
+  }
+
+  @override
+  void close() {}
+}
+
 String providerOf(List<ModelEvent> events) {
   return events.whereType<TurnCompleted>().single.turn.provider;
 }
@@ -120,5 +137,26 @@ void main() {
     expect(primary.calls, 0);
     expect(providerOf(events), 'api');
     expect(log.toString(), contains('primary_unavailable'));
+  });
+
+  test('no repite con el respaldo si ya se usó una herramienta', () async {
+    final fallback = FakeProvider('api');
+    var executed = 0;
+
+    final stream =
+        FallbackProvider(
+          ToolThenFailProvider(),
+          fallback,
+          log: StringBuffer(),
+        ).stream(
+          request.withToolExecutor((name, input) async {
+            executed++;
+            return const ToolOutcome('{}');
+          }),
+        );
+
+    await expectLater(stream.toList(), throwsException);
+    expect(executed, 1);
+    expect(fallback.calls, 0);
   });
 }

@@ -1,13 +1,24 @@
+import '../tools/tool_executor.dart';
+
 class ModelRequest {
   const ModelRequest({
     required this.system,
     required this.messages,
     this.tools = const [],
+    this.runTool,
   });
 
   final String system;
   final List<Map<String, Object?>> messages;
   final List<Map<String, Object?>> tools;
+  final ToolExecutor? runTool;
+
+  ModelRequest withToolExecutor(ToolExecutor? runTool) => ModelRequest(
+    system: system,
+    messages: messages,
+    tools: tools,
+    runTool: runTool,
+  );
 }
 
 class ModelUsage {

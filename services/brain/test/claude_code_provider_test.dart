@@ -208,9 +208,7 @@ void main() {
 
       final args = await File('${temp.path}/args.txt').readAsLines();
       expect(args[args.indexOf('--allowedTools') + 1].split(','), [
-        'mcp__jarvis__device_time',
-        'mcp__jarvis__media_control',
-        'mcp__jarvis__media_volume',
+        for (final tool in deviceTools.all) 'mcp__jarvis__${tool.name}',
       ]);
       final config = jsonDecode(
         args[args.indexOf('--mcp-config') + 1],

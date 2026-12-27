@@ -5,6 +5,7 @@ import '../voice/voice_controller.dart';
 
 import '../pairing/credentials_controller.dart';
 import 'conversation_controller.dart';
+import '../tools/notification_tools.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key});
@@ -50,6 +51,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           _StatusDot(status: conversation.status),
           PopupMenuButton<void>(
             itemBuilder: (context) => [
+              PopupMenuItem(
+                onTap: () =>
+                    ref.read(notificationsApiProvider).openAccessSettings(),
+                child: const Text('Acceso a notificaciones'),
+              ),
               PopupMenuItem(
                 onTap: () => ref.read(credentialsProvider.notifier).forget(),
                 child: const Text('Olvidar este Brain'),

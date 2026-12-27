@@ -10,5 +10,9 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             MediaController(applicationContext),
         )
+        NotificationsHostApi.setUp(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NotificationsController(applicationContext),
+        )
     }
 }

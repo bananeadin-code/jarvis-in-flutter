@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:jarvis_in_flutter/core/credentials.dart';
 import 'package:jarvis_in_flutter/features/conversation/brain_link.dart';
 import 'package:jarvis_protocol/jarvis_protocol.dart';
+import 'package:jarvis_in_flutter/features/voice/speech_input.dart';
+import 'package:jarvis_in_flutter/features/voice/speech_output.dart';
 
 final testCredentials = Credentials(
   brainUrl: Uri.parse('https://brain.ejemplo.ts.net'),
@@ -55,4 +57,61 @@ class FakeBrainLink implements BrainLink {
   }
 
   void reply(ServerMessage message) => emit(LinkMessage(message));
+}
+
+class FakeSpeechInput implements SpeechInput {
+  FakeSpeechInput({this.available = true});
+
+  final bool available;
+  SpeechResultCallback? _onResult;
+  void Function()? _onDone;
+  var listening = false;
+  var stopped = false;
+
+  @override
+  Future<bool> initialize() async => available;
+
+  @override
+  Future<void> listen({
+    required SpeechResultCallback onResult,
+    required void Function() onDone,
+  }) async {
+    listening = true;
+    _onResult = onResult;
+    _onDone = onDone;
+  }
+
+  @override
+  Future<void> stop() async => stopped = true;
+
+  @override
+  Future<void> cancel() async => listening = false;
+
+  void hear(String text, {bool isFinal = false}) {
+    _onResult?.call(text, isFinal);
+    if (isFinal) {
+      listening = false;
+      _onDone?.call();
+    }
+  }
+}
+
+class FakeSpeechOutput implements SpeechOutput {
+  final spoken = <String>[];
+  var stops = 0;
+  Completer<void>? hold;
+
+  @override
+  Future<void> speak(String text) async {
+    spoken.add(text);
+    await hold?.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    final pending = hold;
+    hold = null;
+    pending?.complete();
+  }
 }

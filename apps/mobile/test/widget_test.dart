@@ -5,6 +5,8 @@ import 'package:jarvis_in_flutter/core/credentials.dart';
 import 'package:jarvis_in_flutter/features/conversation/brain_link.dart';
 import 'package:jarvis_protocol/jarvis_protocol.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:jarvis_in_flutter/features/voice/speech_input.dart';
+import 'package:jarvis_in_flutter/features/voice/speech_output.dart';
 
 import 'support/fakes.dart';
 
@@ -13,6 +15,8 @@ Widget appWith(InMemoryCredentialsStore store, FakeBrainLink link) {
     overrides: [
       credentialsStoreProvider.overrideWithValue(store),
       brainLinkFactoryProvider.overrideWithValue((_) => link),
+      speechInputProvider.overrideWithValue(FakeSpeechInput()),
+      speechOutputProvider.overrideWithValue(FakeSpeechOutput()),
     ],
     child: const JarvisApp(),
   );

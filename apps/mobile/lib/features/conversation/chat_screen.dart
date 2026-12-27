@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../voice/voice_controller.dart';
+
 import '../pairing/credentials_controller.dart';
 import 'conversation_controller.dart';
 
@@ -29,12 +31,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final conversation = ref.watch(conversationProvider);
     final controller = ref.read(conversationProvider.notifier);
+    final voice = ref.watch(voiceProvider);
+    final voiceController = ref.read(voiceProvider.notifier);
     final colors = Theme.of(context).colorScheme;
+    final online = conversation.status == LinkStatus.online;
+    final listening = voice.phase == VoicePhase.listening;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Jarvis'),
         actions: [
+          IconButton(
+            key: const Key('chat-voice-toggle'),
+            tooltip: voice.speakReplies ? 'Silenciar a Jarvis' : 'Activar voz',
+            onPressed: voiceController.toggleSpeakReplies,
+            icon: Icon(voice.speakReplies ? Icons.volume_up : Icons.volume_off),
+          ),
           _StatusDot(status: conversation.status),
           PopupMenuButton<void>(
             itemBuilder: (context) => [
@@ -58,12 +70,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ],
             ),
           ),
+          if (listening || voice.error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                voice.error ??
+                    (voice.transcript.isEmpty
+                        ? 'Te escucho…'
+                        : voice.transcript),
+                key: const Key('chat-transcript'),
+                style: TextStyle(
+                  color: voice.error != null ? colors.error : colors.primary,
+                ),
+              ),
+            ),
           SafeArea(
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
               child: Row(
                 children: [
+                  IconButton(
+                    key: const Key('chat-mic'),
+                    tooltip: listening ? 'Dejar de escuchar' : 'Hablar',
+                    onPressed: online ? voiceController.toggleListening : null,
+                    icon: Icon(
+                      listening ? Icons.stop : Icons.mic,
+                      color: listening ? colors.error : colors.primary,
+                    ),
+                  ),
                   Expanded(
                     child: TextField(
                       key: const Key('chat-input'),

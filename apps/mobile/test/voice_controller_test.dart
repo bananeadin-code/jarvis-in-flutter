@@ -6,12 +6,23 @@ import 'package:jarvis_in_flutter/core/credentials.dart';
 import 'package:jarvis_in_flutter/features/conversation/brain_link.dart';
 import 'package:jarvis_in_flutter/features/conversation/conversation_controller.dart';
 import 'package:jarvis_in_flutter/features/pairing/credentials_controller.dart';
+import 'package:jarvis_in_flutter/features/voice/dictation_settings.dart';
 import 'package:jarvis_in_flutter/features/voice/speech_input.dart';
 import 'package:jarvis_in_flutter/features/voice/speech_output.dart';
 import 'package:jarvis_in_flutter/features/voice/voice_controller.dart';
 import 'package:jarvis_protocol/jarvis_protocol.dart';
 
 import 'support/fakes.dart';
+
+const settings = DictationSettings(
+  autoSendAfter: Duration(milliseconds: 60),
+  giveUpAfter: Duration(milliseconds: 120),
+  restartDelay: Duration(milliseconds: 5),
+);
+
+Future<void> wait(int milliseconds) {
+  return Future<void>.delayed(Duration(milliseconds: milliseconds));
+}
 
 void main() {
   late FakeBrainLink link;
@@ -31,6 +42,7 @@ void main() {
         brainLinkFactoryProvider.overrideWithValue((_) => link),
         speechInputProvider.overrideWithValue(input),
         speechOutputProvider.overrideWithValue(output),
+        dictationSettingsProvider.overrideWithValue(settings),
       ],
     );
     addTearDown(container.dispose);
@@ -42,43 +54,100 @@ void main() {
 
   VoiceState voice() => container.read(voiceProvider);
   VoiceController controller() => container.read(voiceProvider.notifier);
+  List<UserMessage> sent() => link.sent.whereType<UserMessage>().toList();
 
-  String sentId() => (link.sent.whereType<UserMessage>().last).id;
+  Future<void> say(String text) async {
+    await controller().toggleListening();
+    input.hear(text, isFinal: true);
+    await controller().toggleListening();
+  }
 
-  test('escucha, muestra lo que oye y envía la frase final', () async {
+  test('junta los fragmentos aunque Android corte y envía al tocar', () async {
     await setUpWith();
 
     await controller().toggleListening();
+    input.hear('prende la');
+    input.hear('prende la luz', isFinal: true);
+    input.cutByAndroid();
+    await wait(20);
+
+    expect(input.sessions, 2);
     expect(voice().phase, VoicePhase.listening);
 
-    input.hear('qué hora');
-    expect(voice().transcript, 'qué hora');
+    input.hear('de la sala', isFinal: true);
+    expect(voice().transcript, 'prende la luz de la sala');
+    expect(sent(), isEmpty);
 
-    input.hear('qué hora es', isFinal: true);
-    expect((link.sent.single as UserMessage).text, 'qué hora es');
+    await controller().toggleListening();
+
+    expect(sent().single.text, 'prende la luz de la sala');
     expect(voice().phase, VoicePhase.thinking);
+  });
+
+  test('envía solo tras un silencio largo', () async {
+    await setUpWith();
+
+    await controller().toggleListening();
+    input.hear('hola, Jarvis', isFinal: true);
+    await wait(30);
+    expect(sent(), isEmpty);
+
+    await wait(60);
+    expect(sent().single.text, 'hola, Jarvis');
+  });
+
+  test('si no dices nada deja de escuchar sin enviar', () async {
+    await setUpWith();
+
+    await controller().toggleListening();
+    await wait(160);
+
+    expect(voice().phase, VoicePhase.idle);
+    expect(sent(), isEmpty);
+  });
+
+  test('descartar no envía nada', () async {
+    await setUpWith();
+
+    await controller().toggleListening();
+    input.hear('olvida esto');
+    await controller().discardDictation();
+    await wait(100);
+
+    expect(voice().phase, VoicePhase.idle);
+    expect(sent(), isEmpty);
+  });
+
+  test('editar devuelve el texto sin enviarlo', () async {
+    await setUpWith();
+
+    await controller().toggleListening();
+    input.hear('red de tail scale', isFinal: true);
+    final text = await controller().takeTranscript();
+
+    expect(text, 'red de tail scale');
+    expect(voice().phase, VoicePhase.idle);
+    expect(sent(), isEmpty);
   });
 
   test('lee la respuesta frase por frase mientras llega', () async {
     await setUpWith();
-    await controller().toggleListening();
-    input.hear('hola', isFinal: true);
+    await say('hola');
+    final id = sent().single.id;
     final speaking = Completer<void>();
     output.hold = speaking;
 
-    link.reply(
-      AssistantDelta(replyTo: sentId(), text: 'Buenas tardes, señor. '),
-    );
+    link.reply(AssistantDelta(replyTo: id, text: 'Buenas tardes, señor. '));
     await pumpEventQueue();
     expect(output.spoken, ['Buenas tardes, señor.']);
     expect(voice().phase, VoicePhase.speaking);
 
     output.hold = null;
     speaking.complete();
-    link.reply(AssistantDelta(replyTo: sentId(), text: 'Todo en orden'));
+    link.reply(AssistantDelta(replyTo: id, text: 'Todo en orden'));
     link.reply(
       AssistantDone(
-        replyTo: sentId(),
+        replyTo: id,
         text: 'Buenas tardes, señor. Todo en orden',
         provider: 'falso',
         model: 'falso',
@@ -92,11 +161,11 @@ void main() {
 
   test('si hablas mientras Jarvis habla, se calla y cancela', () async {
     await setUpWith();
-    await controller().toggleListening();
-    input.hear('cuéntame algo', isFinal: true);
+    await say('cuéntame algo');
+    final id = sent().single.id;
     output.hold = Completer<void>();
 
-    link.reply(AssistantDelta(replyTo: sentId(), text: 'Había una vez. '));
+    link.reply(AssistantDelta(replyTo: id, text: 'Había una vez. '));
     await pumpEventQueue();
     expect(voice().phase, VoicePhase.speaking);
 
@@ -106,20 +175,20 @@ void main() {
     expect(link.sent.last, isA<CancelReply>());
     expect(voice().phase, VoicePhase.listening);
 
-    link.reply(AssistantDelta(replyTo: sentId(), text: 'Un rey. '));
+    link.reply(AssistantDelta(replyTo: id, text: 'Un rey. '));
     await pumpEventQueue();
     expect(output.spoken, ['Había una vez.']);
+    await controller().discardDictation();
   });
 
   test('con la voz silenciada solo muestra la respuesta', () async {
     await setUpWith();
     controller().toggleSpeakReplies();
-    await controller().toggleListening();
-    input.hear('hola', isFinal: true);
+    await say('hola');
 
     link.reply(
       AssistantDone(
-        replyTo: sentId(),
+        replyTo: sent().single.id,
         text: 'Buenas tardes.',
         provider: 'falso',
         model: 'falso',

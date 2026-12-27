@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../conversation/conversation_controller.dart';
+import 'dictation_settings.dart';
 import 'sentence_buffer.dart';
 import 'speech_input.dart';
 import 'speech_output.dart';
@@ -40,8 +41,13 @@ class VoiceState {
 class VoiceController extends Notifier<VoiceState> {
   late SpeechInput _input;
   late SpeechOutput _output;
+  late DictationSettings _settings;
   final _sentences = SentenceBuffer();
   final _queue = <String>[];
+  final _committed = <String>[];
+  var _segment = '';
+  var _dictation = 0;
+  Timer? _silence;
   String? _replyId;
   String? _mutedReplyId;
   var _spokenLength = 0;
@@ -52,20 +58,28 @@ class VoiceController extends Notifier<VoiceState> {
   VoiceState build() {
     _input = ref.read(speechInputProvider);
     _output = ref.read(speechOutputProvider);
+    _settings = ref.read(dictationSettingsProvider);
     final latest = _latestReply(ref.read(conversationProvider));
     _replyId = latest?.id;
     _spokenLength = latest?.text.length ?? 0;
     ref.listen(conversationProvider, (_, next) => _onConversation(next));
     ref.onDispose(() {
+      _dictation++;
+      _silence?.cancel();
       unawaited(_input.cancel());
       unawaited(_output.stop());
     });
     return const VoiceState();
   }
 
+  bool get _dictating => state.phase == VoicePhase.listening;
+
+  String get _transcript =>
+      [..._committed, _segment].where((part) => part.isNotEmpty).join(' ');
+
   Future<void> toggleListening() async {
-    if (state.phase == VoicePhase.listening) {
-      await _input.stop();
+    if (_dictating) {
+      await _finishDictation(send: true);
       return;
     }
     _interrupt();
@@ -76,24 +90,24 @@ class VoiceController extends Notifier<VoiceState> {
       );
       return;
     }
+    _dictation++;
+    _committed.clear();
+    _segment = '';
     state = state.copyWith(
       phase: VoicePhase.listening,
       transcript: '',
       error: () => null,
     );
-    await _input.listen(
-      onResult: (text, isFinal) {
-        state = state.copyWith(transcript: text);
-        if (isFinal) {
-          _submit(text);
-        }
-      },
-      onDone: () {
-        if (state.phase == VoicePhase.listening) {
-          state = state.copyWith(phase: VoicePhase.idle);
-        }
-      },
-    );
+    _armSilence(_settings.giveUpAfter);
+    await _listenSegment(_dictation);
+  }
+
+  Future<void> discardDictation() => _finishDictation(send: false);
+
+  Future<String> takeTranscript() async {
+    final text = _transcript;
+    await _finishDictation(send: false);
+    return text;
   }
 
   void toggleSpeakReplies() {
@@ -106,21 +120,77 @@ class VoiceController extends Notifier<VoiceState> {
 
   void stopSpeaking() => _interrupt(cancelReply: false);
 
+  Future<void> _listenSegment(int dictation) async {
+    await _input.listen(
+      onResult: (text, isFinal) {
+        if (dictation != _dictation) {
+          return;
+        }
+        _segment = text;
+        if (isFinal) {
+          _commitSegment();
+        }
+        state = state.copyWith(transcript: _transcript);
+        _armSilence(_settings.autoSendAfter);
+      },
+      onDone: () {
+        if (dictation != _dictation) {
+          return;
+        }
+        _commitSegment();
+        Timer(_settings.restartDelay, () {
+          if (dictation == _dictation && _dictating) {
+            unawaited(_listenSegment(dictation));
+          }
+        });
+      },
+    );
+  }
+
+  void _commitSegment() {
+    final segment = _segment.trim();
+    if (segment.isNotEmpty) {
+      _committed.add(segment);
+    }
+    _segment = '';
+  }
+
+  void _armSilence(Duration after) {
+    _silence?.cancel();
+    final dictation = _dictation;
+    _silence = Timer(after, () {
+      if (dictation == _dictation && _dictating) {
+        unawaited(_finishDictation(send: true));
+      }
+    });
+  }
+
+  Future<void> _finishDictation({required bool send}) async {
+    if (!_dictating) {
+      return;
+    }
+    final text = _transcript;
+    _dictation++;
+    _silence?.cancel();
+    _committed.clear();
+    _segment = '';
+    state = state.copyWith(phase: VoicePhase.idle, transcript: '');
+    await _input.cancel();
+    if (send) {
+      _submit(text);
+    }
+  }
+
   void _submit(String text) {
     final content = text.trim();
-    final conversation = ref.read(conversationProvider);
     if (content.isEmpty) {
-      state = state.copyWith(phase: VoicePhase.idle, transcript: '');
       return;
     }
-    if (!conversation.canSend) {
-      state = state.copyWith(
-        phase: VoicePhase.idle,
-        error: () => 'Jarvis no está disponible ahora.',
-      );
+    if (!ref.read(conversationProvider).canSend) {
+      state = state.copyWith(error: () => 'Jarvis no está disponible ahora.');
       return;
     }
-    state = state.copyWith(phase: VoicePhase.thinking, transcript: '');
+    state = state.copyWith(phase: VoicePhase.thinking);
     ref.read(conversationProvider.notifier).send(content);
   }
 

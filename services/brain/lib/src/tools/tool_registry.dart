@@ -60,4 +60,47 @@ final deviceTools = ToolRegistry(const [
         'día es para el usuario.',
     risk: RiskLevel.free,
   ),
+
+  ToolDefinition(
+    name: 'media_control',
+    description:
+        'Controla la música o el audio que suena en el teléfono del usuario, '
+        'en la aplicación que esté reproduciendo, como Spotify o YouTube. '
+        'Devuelve si después de la acción hay audio sonando.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'accion': {
+          'type': 'string',
+          'enum': ['reproducir', 'pausar', 'alternar', 'siguiente', 'anterior'],
+          'description':
+              'reproducir o pausar; alternar cambia entre ambas; siguiente y '
+              'anterior cambian de canción.',
+        },
+      },
+      'required': ['accion'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'media_volume',
+    description:
+        'Consulta o cambia el volumen multimedia del teléfono del usuario. '
+        'Sin porcentaje solo devuelve el volumen actual; para subir o bajar '
+        'un poco, consulta primero y luego ajusta unos 10 o 20 puntos.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'porcentaje': {
+          'type': 'integer',
+          'minimum': 0,
+          'maximum': 100,
+          'description': 'Nuevo volumen de 0 a 100.',
+        },
+      },
+      'additionalProperties': false,
+    },
+  ),
 ]);

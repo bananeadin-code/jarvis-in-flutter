@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'media_tools.dart';
+
 typedef DeviceTool = Future<Map<String, Object?>> Function(
   Map<String, Object?> input,
 );
@@ -13,6 +15,11 @@ Future<Map<String, Object?>> deviceTime(Map<String, Object?> input) async {
   };
 }
 
-final deviceToolsProvider = Provider<Map<String, DeviceTool>>(
-  (ref) => {'device_time': deviceTime},
-);
+final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
+  final media = ref.watch(mediaToolsProvider);
+  return {
+    'device_time': deviceTime,
+    'media_control': media.control,
+    'media_volume': media.volume,
+  };
+});

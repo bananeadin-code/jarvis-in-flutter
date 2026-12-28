@@ -39,11 +39,15 @@ class PolicyEngine {
 
   final Duration trustWindow;
 
-  PolicyDecision decide(ToolDefinition? tool, TrustContext trust) {
+  PolicyDecision decide(
+    ToolDefinition? tool,
+    TrustContext trust, [
+    Map<String, Object?> input = const {},
+  ]) {
     if (tool == null) {
       return const Deny('Esa herramienta no existe.');
     }
-    return switch (tool.risk) {
+    return switch (tool.riskOf(input)) {
       RiskLevel.free => const Allow(),
       RiskLevel.confirm => const NeedsApproval(ApprovalLevel.confirm),
       RiskLevel.critical => NeedsApproval(

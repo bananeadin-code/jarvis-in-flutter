@@ -1,0 +1,1 @@
+-keep class com.bananeadincode.jarvis_in_flutter.ShellService { *; }

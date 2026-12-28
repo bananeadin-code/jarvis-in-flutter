@@ -14,5 +14,9 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             NotificationsController(applicationContext),
         )
+        SystemHostApi.setUp(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SystemController(applicationContext),
+        )
     }
 }

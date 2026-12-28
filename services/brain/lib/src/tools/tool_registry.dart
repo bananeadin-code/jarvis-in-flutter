@@ -11,6 +11,7 @@ class ToolDefinition {
       'additionalProperties': false,
     },
     this.summarize,
+    this.riskFor,
   });
 
   final String name;
@@ -18,6 +19,9 @@ class ToolDefinition {
   final RiskLevel risk;
   final Map<String, Object?> inputSchema;
   final String Function(Map<String, Object?> input)? summarize;
+  final RiskLevel Function(Map<String, Object?> input)? riskFor;
+
+  RiskLevel riskOf(Map<String, Object?> input) => riskFor?.call(input) ?? risk;
 
   String summary(Map<String, Object?> input) =>
       summarize?.call(input) ?? 'Ejecutar la acción $name';
@@ -58,6 +62,23 @@ class ToolRegistry {
 
 String _replySummary(Map<String, Object?> input) =>
     'Responder con el mensaje «${input['texto']}»';
+
+const _networkNames = {
+  'wifi': 'el wifi',
+  'datos': 'los datos móviles',
+  'bluetooth': 'el Bluetooth',
+};
+
+RiskLevel _connectivityRisk(Map<String, Object?> input) =>
+    input['encender'] == false && input['red'] != 'bluetooth'
+    ? RiskLevel.confirm
+    : RiskLevel.free;
+
+String _connectivitySummary(Map<String, Object?> input) {
+  final action = input['encender'] == true ? 'Encender' : 'Apagar';
+  final network = _networkNames[input['red']] ?? 'la red';
+  return '$action $network';
+}
 
 final deviceTools = ToolRegistry(const [
   ToolDefinition(
@@ -172,6 +193,32 @@ final deviceTools = ToolRegistry(const [
         },
       },
       'required': ['id', 'texto'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'connectivity_set',
+    description:
+        'Enciende o apaga el wifi, los datos móviles o el Bluetooth del '
+        'teléfono del usuario. Apagar el wifi o los datos puede dejarte sin '
+        'conexión con el teléfono, así que el teléfono pide confirmación y lo '
+        'aplica unos segundos después de tu respuesta; avísale al usuario.',
+    risk: RiskLevel.free,
+    riskFor: _connectivityRisk,
+    summarize: _connectivitySummary,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'red': {
+          'type': 'string',
+          'enum': ['wifi', 'datos', 'bluetooth'],
+        },
+        'encender': {
+          'type': 'boolean',
+          'description': 'true para encender, false para apagar.',
+        },
+      },
+      'required': ['red', 'encender'],
       'additionalProperties': false,
     },
   ),

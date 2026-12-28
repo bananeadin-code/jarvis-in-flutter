@@ -268,6 +268,7 @@ class ConversationSession {
         : policy.decide(
             tool,
             TrustContext(now: _clock(), verifiedAt: _verifiedAt),
+            input,
           );
     if (decision is NeedsApproval && tool != null) {
       decision = await _approve(reply, tool, input, decision.level);

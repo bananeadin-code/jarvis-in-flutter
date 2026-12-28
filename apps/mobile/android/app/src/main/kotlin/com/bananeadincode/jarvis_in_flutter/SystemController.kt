@@ -1,0 +1,106 @@
+package com.bananeadincode.jarvis_in_flutter
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.IBinder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import rikka.shizuku.Shizuku
+
+class SystemController(private val context: Context) : SystemHostApi {
+    private var shell: IShellService? = null
+    private var connecting: CompletableDeferred<IShellService?>? = null
+
+    private val args = Shizuku.UserServiceArgs(
+        ComponentName(context.packageName, ShellService::class.java.name),
+    )
+        .daemon(false)
+        .processNameSuffix("shell")
+        .tag("jarvis-shell")
+        .version(1)
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            shell = binder?.let { IShellService.Stub.asInterface(it) }
+            connecting?.complete(shell)
+            connecting = null
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            shell = null
+        }
+    }
+
+    override fun shizukuState(): ShizukuState {
+        val running = Shizuku.pingBinder()
+        val granted = running &&
+            !Shizuku.isPreV11() &&
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        return ShizukuState(installed = isInstalled(), running = running, granted = granted)
+    }
+
+    override fun requestShizuku() {
+        if (!Shizuku.pingBinder()) {
+            context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ?.let(context::startActivity)
+            return
+        }
+        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            Shizuku.requestPermission(REQUEST_CODE)
+        }
+    }
+
+    override suspend fun setWifi(enabled: Boolean): Long = runShell { it.setWifi(enabled) }
+
+    override suspend fun setMobileData(enabled: Boolean): Long =
+        runShell { it.setMobileData(enabled) }
+
+    override suspend fun setBluetooth(enabled: Boolean): Long =
+        runShell { it.setBluetooth(enabled) }
+
+    private suspend fun runShell(action: (IShellService) -> Int): Long {
+        if (!shizukuState().granted) {
+            throw SystemFlutterError("no_shizuku", "Shizuku no está activo.")
+        }
+        val service = connect()
+            ?: throw SystemFlutterError("no_shell", "No se pudo iniciar el servicio.")
+        return withContext(Dispatchers.IO) { action(service).toLong() }
+    }
+
+    private suspend fun connect(): IShellService? {
+        shell?.let {
+            if (it.asBinder().pingBinder()) {
+                return it
+            }
+            shell = null
+        }
+        val pending = connecting ?: CompletableDeferred<IShellService?>().also {
+            connecting = it
+            Shizuku.bindUserService(args, connection)
+        }
+        val service = withTimeoutOrNull(BIND_TIMEOUT_MS) { pending.await() }
+        if (service == null && connecting === pending) {
+            connecting = null
+        }
+        return service
+    }
+
+    private fun isInstalled(): Boolean = try {
+        context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
+        true
+    } catch (error: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    companion object {
+        private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+        private const val REQUEST_CODE = 7
+        private const val BIND_TIMEOUT_MS = 5000L
+    }
+}

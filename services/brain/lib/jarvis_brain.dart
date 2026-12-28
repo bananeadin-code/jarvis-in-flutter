@@ -8,6 +8,12 @@ export 'src/tools/policy.dart'
 export 'src/tools/tool_registry.dart'
     show RiskLevel, ToolDefinition, ToolRegistry, deviceTools;
 export 'src/tools/tool_executor.dart' show ToolExecutor, ToolOutcome;
+export 'src/tools/server_tools.dart'
+    show ServerTool, ServerToolException, ServerToolHandler;
+export 'src/spotify/spotify_auth.dart'
+    show SpotifyAuth, SpotifyAuthException, SpotifyNotLinked, SpotifyTokens;
+export 'src/spotify/spotify_client.dart' show SpotifyClient, SpotifyException;
+export 'src/spotify/spotify_tools.dart' show SpotifyTools;
 export 'src/auth/device_registry.dart'
     show Device, DeviceRegistry, PairingResult;
 export 'src/config.dart' show Config;

@@ -399,8 +399,9 @@ final deviceTools = ToolRegistry(const [
         'o búsquedas libres. Pon en busqueda solo el nombre, sin palabras '
         'como «playlist» o «canción», y el artista aparte cuando el usuario '
         'lo diga para un álbum o una canción. Si el usuario no dice la app, '
-        'usa cualquiera. Después puedes usar media_now_playing para '
-        'confirmar qué empezó a sonar.',
+        'usa cualquiera. Si tienes las herramientas spotify_, úsalas para '
+        'Spotify y deja esta para otras apps. La respuesta dice si de verdad '
+        'empezó a sonar; nunca digas que suena si sonando es false.',
     risk: RiskLevel.free,
     inputSchema: {
       'type': 'object',

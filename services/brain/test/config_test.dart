@@ -86,4 +86,17 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('Spotify se activa con su client id y usa la redirección local', () {
+    expect(Config.fromEnvironment({}).hasSpotify, isFalse);
+
+    final config = Config.fromEnvironment({
+      'SPOTIFY_CLIENT_ID': 'cliente',
+      'JARVIS_HOME': '/data',
+    });
+
+    expect(config.hasSpotify, isTrue);
+    expect(config.spotifyRedirectUri, 'http://127.0.0.1:8888/callback');
+    expect(config.spotifyTokenFile, '/data/spotify.json');
+  });
 }

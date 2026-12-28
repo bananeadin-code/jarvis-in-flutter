@@ -131,14 +131,18 @@ void main() {
   late FakeDeviceApi device;
   late FakeSystemApi system;
   late PhoneTools tools;
+  late bool sounding;
 
   setUp(() {
+    sounding = true;
     device = FakeDeviceApi();
     system = FakeSystemApi();
     tools = PhoneTools(
       device,
       system,
+      isPlaying: () async => sounding,
       lockDelay: const Duration(milliseconds: 10),
+      playCheckDelay: Duration.zero,
     );
   });
 
@@ -283,7 +287,13 @@ void main() {
         'artista': 'Queen',
         'app': 'spotify',
       }),
-      {'ok': true, 'busqueda': 'Gym', 'tipo': 'playlist', 'app': 'spotify'},
+      {
+        'ok': true,
+        'busqueda': 'Gym',
+        'tipo': 'playlist',
+        'app': 'spotify',
+        'sonando': true,
+      },
     );
     final song = await tools.playSearch({
       'busqueda': 'Bohemian Rhapsody',
@@ -301,6 +311,19 @@ void main() {
       tools.playSearch({'busqueda': 'x', 'tipo': 'podcast'}),
       throwsA(isA<FormatException>()),
     );
+  });
+
+  test('si la app de música no empieza a sonar lo avisa', () async {
+    sounding = false;
+
+    final result = await tools.playSearch({
+      'busqueda': 'lo-fi',
+      'app': 'youtube_music',
+    });
+
+    expect(result['ok'], isTrue);
+    expect(result['sonando'], isFalse);
+    expect(result['aviso'], contains('No le digas'));
   });
 
   test('navegar traduce el modo de viaje', () async {

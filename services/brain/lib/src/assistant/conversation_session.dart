@@ -8,6 +8,7 @@ import '../auth/secrets.dart';
 import '../llm/model_provider.dart';
 import '../llm/usage.dart';
 import '../tools/policy.dart';
+import '../tools/server_tools.dart';
 import '../tools/tool_registry.dart';
 import '../tools/tool_executor.dart';
 
@@ -29,6 +30,7 @@ class ConversationSession {
     required this.deviceName,
     required this._send,
     ToolRegistry? tools,
+    this.serverTools = const {},
     this.policy = const PolicyEngine(),
     String? id,
     this.maxMessageLength = 4000,
@@ -36,6 +38,7 @@ class ConversationSession {
     this.maxToolCalls = 10,
     this.toolTimeout = const Duration(seconds: 15),
     this.confirmTimeout = const Duration(seconds: 90),
+    this.serverToolTimeout = const Duration(seconds: 20),
     DateTime Function()? clock,
     StringSink? log,
   }) : tools = tools ?? ToolRegistry(const []),
@@ -47,6 +50,7 @@ class ConversationSession {
   final String system;
   final String deviceName;
   final ToolRegistry tools;
+  final Map<String, ServerToolHandler> serverTools;
   final PolicyEngine policy;
   final String id;
   final int maxMessageLength;
@@ -54,6 +58,7 @@ class ConversationSession {
   final int maxToolCalls;
   final Duration toolTimeout;
   final Duration confirmTimeout;
+  final Duration serverToolTimeout;
   final DateTime Function() _clock;
   final _pendingConfirms = <String, Completer<ConfirmResponse>>{};
   DateTime? _verifiedAt;
@@ -277,6 +282,10 @@ class ConversationSession {
     if (decision is Deny) {
       return ToolOutcome(decision.reason, isError: true);
     }
+    final local = serverTools[name];
+    if (local != null) {
+      return _runLocal(name, local, input);
+    }
 
     final requestId = generateId();
     final pending = Completer<ToolResult>();
@@ -304,6 +313,32 @@ class ConversationSession {
     } finally {
       _pendingTools.remove(requestId);
       reply.pendingTools.remove(pending);
+    }
+  }
+
+  Future<ToolOutcome> _runLocal(
+    String name,
+    ServerToolHandler handler,
+    Map<String, Object?> input,
+  ) async {
+    try {
+      final output = await handler(input).timeout(serverToolTimeout);
+      return ToolOutcome(jsonEncode(output));
+    } on TimeoutException {
+      return const ToolOutcome(
+        'El servicio tardó demasiado en responder.',
+        isError: true,
+      );
+    } on ServerToolException catch (error) {
+      return ToolOutcome(error.message, isError: true);
+    } on FormatException catch (error) {
+      return ToolOutcome(error.message, isError: true);
+    } on Exception catch (error) {
+      _logEvent('server_tool_failed', '$name: $error');
+      return const ToolOutcome(
+        'La herramienta falló en el Brain.',
+        isError: true,
+      );
     }
   }
 

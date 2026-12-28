@@ -181,6 +181,34 @@ void main() {
     await controller().discardDictation();
   });
 
+  test('pregunta la confirmación en voz alta y escucha la respuesta', () async {
+    await setUpWith();
+    await say('respóndele a Ana');
+    final id = sent().single.id;
+
+    link.reply(
+      ConfirmRequest(
+        confirmId: 'k1',
+        replyTo: id,
+        name: 'algo',
+        input: const {},
+        level: ApprovalLevel.confirm,
+        summary: 'Enviar «llego en 10»',
+      ),
+    );
+    await pumpEventQueue();
+
+    expect(output.spoken.last, 'Enviar «llego en 10». ¿Lo confirmas?');
+    expect(voice().phase, VoicePhase.listening);
+
+    input.hear('sí', isFinal: true);
+    await controller().toggleListening();
+
+    final response = link.sent.last as ConfirmResponse;
+    expect(response.approved, isTrue);
+    expect(link.sent.whereType<CancelReply>(), isEmpty);
+  });
+
   test('con la voz silenciada solo muestra la respuesta', () async {
     await setUpWith();
     controller().toggleSpeakReplies();

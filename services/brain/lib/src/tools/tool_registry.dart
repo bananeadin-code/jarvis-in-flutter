@@ -10,12 +10,17 @@ class ToolDefinition {
       'properties': <String, Object?>{},
       'additionalProperties': false,
     },
+    this.summarize,
   });
 
   final String name;
   final String description;
   final RiskLevel risk;
   final Map<String, Object?> inputSchema;
+  final String Function(Map<String, Object?> input)? summarize;
+
+  String summary(Map<String, Object?> input) =>
+      summarize?.call(input) ?? 'Ejecutar la acción $name';
 
   Map<String, Object?> toApiTool() => {
     'name': name,
@@ -50,6 +55,9 @@ class ToolRegistry {
       if (tool.risk != RiskLevel.forbidden) tool.toMcpTool(),
   ];
 }
+
+String _replySummary(Map<String, Object?> input) =>
+    'Responder con el mensaje «${input['texto']}»';
 
 final deviceTools = ToolRegistry(const [
   ToolDefinition(
@@ -135,6 +143,35 @@ final deviceTools = ToolRegistry(const [
           'description': 'Cuántas notificaciones devolver; 10 por defecto.',
         },
       },
+      'additionalProperties': false,
+    },
+  ),
+
+  ToolDefinition(
+    name: 'notifications_reply',
+    description:
+        'Responde a una notificación de mensaje del teléfono, como un '
+        'WhatsApp o un Telegram, usando el id que devolvió '
+        'notifications_read. Escribe exactamente el texto que el usuario '
+        'quiere enviar. El teléfono le pedirá confirmación al usuario antes '
+        'de enviarlo; si no la da, no lo intentes de nuevo salvo que te lo '
+        'pida.',
+    risk: RiskLevel.confirm,
+    summarize: _replySummary,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'id': {
+          'type': 'string',
+          'description': 'El id de la notificación que se va a responder.',
+        },
+        'texto': {
+          'type': 'string',
+          'maxLength': 1000,
+          'description': 'El mensaje que se enviará.',
+        },
+      },
+      'required': ['id', 'texto'],
       'additionalProperties': false,
     },
   ),

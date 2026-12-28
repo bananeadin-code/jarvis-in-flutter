@@ -25,5 +25,6 @@ final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
     'media_volume': media.volume,
     'media_now_playing': notifications.nowPlaying,
     'notifications_read': notifications.read,
+    'notifications_reply': notifications.reply,
   };
 });

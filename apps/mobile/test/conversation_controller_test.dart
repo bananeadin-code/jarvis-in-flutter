@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_in_flutter/core/credentials.dart';
+import 'package:jarvis_in_flutter/features/confirmation/confirmation.dart';
 import 'package:jarvis_in_flutter/features/conversation/brain_link.dart';
 import 'package:jarvis_in_flutter/features/conversation/conversation_controller.dart';
 import 'package:jarvis_in_flutter/features/pairing/credentials_controller.dart';
@@ -8,18 +9,43 @@ import 'package:jarvis_protocol/jarvis_protocol.dart';
 
 import 'support/fakes.dart';
 
+class FakeAuthenticator implements Authenticator {
+  var result = true;
+  final reasons = <String>[];
+
+  @override
+  Future<bool> authenticate(String reason) async {
+    reasons.add(reason);
+    return result;
+  }
+}
+
+ConfirmRequest confirmFor(String replyTo, {ApprovalLevel? level}) {
+  return ConfirmRequest(
+    confirmId: 'k1',
+    replyTo: replyTo,
+    name: 'algo',
+    input: const {},
+    level: level ?? ApprovalLevel.confirm,
+    summary: 'Enviar «hola»',
+  );
+}
+
 void main() {
   late FakeBrainLink link;
+  late FakeAuthenticator authenticator;
   late InMemoryCredentialsStore store;
   late ProviderContainer container;
 
   setUp(() async {
     link = FakeBrainLink();
+    authenticator = FakeAuthenticator();
     store = InMemoryCredentialsStore(testCredentials);
     container = ProviderContainer(
       overrides: [
         credentialsStoreProvider.overrideWithValue(store),
         brainLinkFactoryProvider.overrideWithValue((_) => link),
+        authenticatorProvider.overrideWithValue(authenticator),
       ],
     );
     addTearDown(container.dispose);
@@ -30,6 +56,15 @@ void main() {
   ConversationState state() => container.read(conversationProvider);
   ConversationController controller() =>
       container.read(conversationProvider.notifier);
+
+  Future<String> askConfirmation({ApprovalLevel? level}) async {
+    link.ready();
+    controller().send('Respóndele a Ana');
+    final id = (link.sent.single as UserMessage).id;
+    link.reply(confirmFor(id, level: level));
+    await pumpEventQueue();
+    return id;
+  }
 
   test('se conecta y queda en línea al recibir la sesión', () {
     expect(link.started, isTrue);
@@ -166,6 +201,72 @@ void main() {
     await pumpEventQueue();
 
     expect(link.sent.whereType<ToolResult>().single.ok, isFalse);
+  });
+
+  test('muestra la confirmación y la aprueba con el botón', () async {
+    await askConfirmation();
+
+    expect(state().confirmation?.text, 'Enviar «hola»');
+
+    await controller().approve(ApprovalMethod.button);
+
+    final response = link.sent.last as ConfirmResponse;
+    expect(response.approved, isTrue);
+    expect(response.method, ApprovalMethod.button);
+    expect(state().confirmation, isNull);
+  });
+
+  test('un sí dicho responde la confirmación sin enviar un mensaje', () async {
+    await askConfirmation();
+
+    controller().send('Sí, envíalo');
+    await pumpEventQueue();
+
+    expect(link.sent.whereType<UserMessage>(), hasLength(1));
+    final response = link.sent.last as ConfirmResponse;
+    expect(response.approved, isTrue);
+    expect(response.method, ApprovalMethod.voice);
+  });
+
+  test('cualquier otra respuesta cancela', () async {
+    await askConfirmation();
+
+    controller().send('mmm, cambia el texto');
+
+    final response = link.sent.last as ConfirmResponse;
+    expect(response.approved, isFalse);
+    expect(state().entries.last.text, 'Acción cancelada.');
+  });
+
+  test('lo crítico pide la huella aunque digas que sí', () async {
+    await askConfirmation(level: ApprovalLevel.strong);
+
+    controller().send('sí');
+    await pumpEventQueue();
+
+    expect(authenticator.reasons.single, contains('Enviar «hola»'));
+    expect(
+      (link.sent.last as ConfirmResponse).method,
+      ApprovalMethod.biometric,
+    );
+  });
+
+  test('si la huella falla, se rechaza', () async {
+    await askConfirmation(level: ApprovalLevel.strong);
+    authenticator.result = false;
+
+    await controller().approve(ApprovalMethod.button);
+
+    expect((link.sent.last as ConfirmResponse).approved, isFalse);
+  });
+
+  test('ignora una confirmación de otra respuesta', () async {
+    link.ready();
+    link.reply(confirmFor('vieja'));
+    await pumpEventQueue();
+
+    expect(state().confirmation, isNull);
+    expect((link.sent.single as ConfirmResponse).approved, isFalse);
   });
 
   test('no envía si no hay conexión', () {

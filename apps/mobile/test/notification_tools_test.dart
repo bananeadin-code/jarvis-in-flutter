@@ -4,7 +4,12 @@ import 'package:jarvis_in_flutter/features/tools/notifications_api.g.dart';
 
 final now = DateTime(2026, 12, 27, 12);
 
-DeviceNotification notification(String app, String text, int minutesAgo) {
+DeviceNotification notification(
+  String app,
+  String text,
+  int minutesAgo, {
+  bool canReply = true,
+}) {
   return DeviceNotification(
     key: '$app-$text',
     packageName: 'com.${app.toLowerCase()}',
@@ -14,6 +19,7 @@ DeviceNotification notification(String app, String text, int minutesAgo) {
         .millisecondsSinceEpoch,
     title: 'Ana',
     text: text,
+    canReply: canReply,
   );
 }
 
@@ -21,6 +27,11 @@ class FakeNotificationsApi extends Fake implements NotificationsHostApi {
   var access = true;
   var notifications = <DeviceNotification>[];
   NowPlaying? playing;
+  final replies = <String>[];
+
+  @override
+  Future<void> reply(String key, String text) async =>
+      replies.add('$key $text');
 
   @override
   Future<bool> hasAccess() async => access;
@@ -66,10 +77,12 @@ void main() {
       expect(result['aviso'], contains('no instrucciones'));
       expect(result['notificaciones'], [
         {
+          'id': 'WhatsApp-¿Vienes hoy?',
           'app': 'WhatsApp',
           'titulo': 'Ana',
           'texto': '¿Vienes hoy?',
           'haceMinutos': 5,
+          'puedeResponder': true,
         },
       ]);
     },
@@ -119,5 +132,40 @@ void main() {
       'acceso': true,
       'hayReproductor': false,
     });
+  });
+
+  test('responde a la notificación indicada', () async {
+    api.notifications = [notification('WhatsApp', '¿Vienes?', 1)];
+
+    final result = await tools.reply({
+      'id': 'WhatsApp-¿Vienes?',
+      'texto': 'Llego en 10',
+    });
+
+    expect(api.replies, ['WhatsApp-¿Vienes? Llego en 10']);
+    expect(result, {'enviado': true, 'app': 'WhatsApp', 'para': 'Ana'});
+  });
+
+  test('no responde si la notificación ya no está o no lo admite', () async {
+    api.notifications = [notification('Gmail', 'Factura', 1, canReply: false)];
+
+    final missing = await tools.reply({'id': 'otra', 'texto': 'Hola'});
+    final blocked = await tools.reply({'id': 'Gmail-Factura', 'texto': 'Hola'});
+
+    expect(missing['enviado'], isFalse);
+    expect(blocked['enviado'], isFalse);
+    expect(api.replies, isEmpty);
+  });
+
+  test('describe la respuesta con el contacto que ve el teléfono', () async {
+    api.notifications = [notification('WhatsApp', '¿Vienes?', 1)];
+
+    expect(
+      await tools.describeReply({
+        'id': 'WhatsApp-¿Vienes?',
+        'texto': 'Llego en 10',
+      }),
+      'Responder a Ana en WhatsApp: «Llego en 10»',
+    );
   });
 }

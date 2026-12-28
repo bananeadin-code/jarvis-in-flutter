@@ -87,7 +87,7 @@ void main() {
         ToolDefinition(
           name: 'device_time',
           description: 'prueba',
-          risk: RiskLevel.confirm,
+          risk: RiskLevel.forbidden,
         ),
       ]),
     );
@@ -161,6 +161,16 @@ void main() {
     );
 
     frames.add(const UserMessage(id: 'm1', text: '¿Qué hora es?').encode());
+    await pumpEventQueue();
+    final confirm = sent.whereType<ConfirmRequest>().single;
+    expect(confirm.level, ApprovalLevel.strong);
+    frames.add(
+      ConfirmResponse(
+        confirmId: confirm.confirmId,
+        approved: true,
+        method: ApprovalMethod.voice,
+      ).encode(),
+    );
     await pumpEventQueue();
 
     expect(sent.whereType<ToolRequest>(), isEmpty);

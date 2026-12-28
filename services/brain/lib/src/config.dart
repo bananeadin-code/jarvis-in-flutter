@@ -39,6 +39,7 @@ class Config {
   bool get isProduction => environment == 'production';
 
   String get devicesFile => '$jarvisHome/devices.json';
+  String get profileFile => '$jarvisHome/profile.md';
 
   String requireApiKey() {
     final key = anthropicApiKey;

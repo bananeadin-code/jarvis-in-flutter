@@ -7,6 +7,7 @@ import 'dictation_settings.dart';
 import 'sentence_buffer.dart';
 import 'speech_input.dart';
 import 'speech_output.dart';
+import '../confirmation/confirmation.dart';
 
 enum VoicePhase { idle, listening, thinking, speaking }
 
@@ -53,6 +54,8 @@ class VoiceController extends Notifier<VoiceState> {
   var _spokenLength = 0;
   var _speaking = false;
   var _generation = 0;
+  String? _askedConfirmId;
+  var _listenAfterSpeaking = false;
 
   @override
   VoiceState build() {
@@ -186,7 +189,8 @@ class VoiceController extends Notifier<VoiceState> {
     if (content.isEmpty) {
       return;
     }
-    if (!ref.read(conversationProvider).canSend) {
+    final conversation = ref.read(conversationProvider);
+    if (!conversation.canSend && conversation.confirmation == null) {
       state = state.copyWith(error: () => 'Jarvis no está disponible ahora.');
       return;
     }
@@ -203,7 +207,11 @@ class VoiceController extends Notifier<VoiceState> {
     if (state.phase == VoicePhase.speaking) {
       state = state.copyWith(phase: VoicePhase.idle);
     }
-    if (cancelReply && ref.read(conversationProvider).pendingId != null) {
+    _listenAfterSpeaking = false;
+    final conversation = ref.read(conversationProvider);
+    if (cancelReply &&
+        conversation.pendingId != null &&
+        conversation.confirmation == null) {
       ref.read(conversationProvider.notifier).cancel();
     }
   }
@@ -223,6 +231,14 @@ class VoiceController extends Notifier<VoiceState> {
       }
       if (!reply.streaming) {
         _enqueue(_sentences.flush());
+      }
+    }
+    final confirmation = conversation.confirmation;
+    if (confirmation != null && confirmation.confirmId != _askedConfirmId) {
+      _askedConfirmId = confirmation.confirmId;
+      if (state.speakReplies) {
+        _listenAfterSpeaking = true;
+        _enqueue([..._sentences.flush(), _question(confirmation)]);
       }
     }
     final waiting = state.phase == VoicePhase.thinking;
@@ -249,12 +265,27 @@ class VoiceController extends Notifier<VoiceState> {
       await _output.speak(_queue.removeAt(0));
     }
     _speaking = false;
+    if (generation == _generation && _listenAfterSpeaking) {
+      _listenAfterSpeaking = false;
+      if (ref.read(conversationProvider).confirmation != null) {
+        state = state.copyWith(phase: VoicePhase.idle);
+        unawaited(toggleListening());
+        return;
+      }
+    }
     if (generation == _generation && state.phase == VoicePhase.speaking) {
       final pending = ref.read(conversationProvider).pendingId != null;
       state = state.copyWith(
         phase: pending ? VoicePhase.thinking : VoicePhase.idle,
       );
     }
+  }
+
+  String _question(PendingConfirmation confirmation) {
+    final question = confirmation.needsBiometric
+        ? 'Para hacerlo necesito tu huella. ¿Lo confirmas?'
+        : '¿Lo confirmas?';
+    return '${confirmation.text}. $question';
   }
 
   ChatEntry? _latestReply(ConversationState conversation) {

@@ -1,11 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jarvis_protocol/jarvis_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../voice/voice_controller.dart';
-
+import '../confirmation/confirmation.dart';
 import '../pairing/credentials_controller.dart';
-import 'conversation_controller.dart';
 import '../tools/notification_tools.dart';
+import '../voice/voice_controller.dart';
+import 'conversation_controller.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key});
@@ -76,6 +79,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ],
             ),
           ),
+          if (conversation.confirmation case final confirmation?)
+            _ConfirmationCard(
+              confirmation: confirmation,
+              onApprove: () =>
+                  unawaited(controller.approve(ApprovalMethod.button)),
+              onReject: controller.reject,
+            ),
           if (listening)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
@@ -159,6 +169,62 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ConfirmationCard extends StatelessWidget {
+  const _ConfirmationCard({
+    required this.confirmation,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final PendingConfirmation confirmation;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      key: const Key('chat-confirmation'),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      color: colors.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              confirmation.text,
+              style: TextStyle(color: colors.onSecondaryContainer),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  key: const Key('chat-confirmation-reject'),
+                  onPressed: onReject,
+                  child: const Text('Cancelar'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  key: const Key('chat-confirmation-approve'),
+                  onPressed: onApprove,
+                  icon: Icon(
+                    confirmation.needsBiometric
+                        ? Icons.fingerprint
+                        : Icons.check,
+                  ),
+                  label: const Text('Confirmar'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

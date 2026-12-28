@@ -30,6 +30,14 @@ void main() {
         model: 'claude-opus-5-5',
       ),
       const ServerError(code: ErrorCodes.busy, message: 'Ocupado'),
+      const ConfirmRequest(
+        confirmId: 'k1',
+        replyTo: 'm1',
+        name: 'notifications_reply',
+        input: {'texto': 'llego en 10'},
+        level: ApprovalLevel.confirm,
+        summary: 'Responder «llego en 10»',
+      ),
       const ToolRequest(
         callId: 'c1',
         replyTo: 'm1',
@@ -66,6 +74,39 @@ void main() {
       isA<ToolResult>()
           .having((m) => m.ok, 'ok', isFalse)
           .having((m) => m.error, 'error', 'sin permiso'),
+    );
+  });
+
+  test('la confirmación viaja con su nivel y su método', () {
+    final approved = ClientMessage.decode(
+      const ConfirmResponse(
+        confirmId: 'k1',
+        approved: true,
+        method: ApprovalMethod.biometric,
+      ).encode(),
+    );
+    final rejected = ClientMessage.decode(
+      '{"type":"confirm_response","confirmId":"k2"}',
+    );
+
+    expect(
+      approved,
+      isA<ConfirmResponse>()
+          .having((m) => m.approved, 'approved', isTrue)
+          .having((m) => m.method, 'method', ApprovalMethod.biometric),
+    );
+    expect(
+      rejected,
+      isA<ConfirmResponse>()
+          .having((m) => m.approved, 'approved', isFalse)
+          .having((m) => m.method, 'method', isNull),
+    );
+    expect(
+      () => ClientMessage.decode(
+        '{"type":"confirm_response","confirmId":"k3","approved":true,'
+        '"method":"huella"}',
+      ),
+      throwsA(isA<ProtocolException>()),
     );
   });
 

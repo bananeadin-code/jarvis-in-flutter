@@ -103,6 +103,7 @@ class DeviceNotification {
     required this.packageName,
     required this.appName,
     required this.postedAt,
+    required this.canReply,
     this.title,
     this.text,
   });
@@ -115,12 +116,22 @@ class DeviceNotification {
 
   int postedAt;
 
+  bool canReply;
+
   String? title;
 
   String? text;
 
   List<Object?> _toList() {
-    return <Object?>[key, packageName, appName, postedAt, title, text];
+    return <Object?>[
+      key,
+      packageName,
+      appName,
+      postedAt,
+      canReply,
+      title,
+      text,
+    ];
   }
 
   Object encode() {
@@ -134,8 +145,9 @@ class DeviceNotification {
       packageName: result[1]! as String,
       appName: result[2]! as String,
       postedAt: result[3]! as int,
-      title: result[4] as String?,
-      text: result[5] as String?,
+      canReply: result[4]! as bool,
+      title: result[5] as String?,
+      text: result[6] as String?,
     );
   }
 
@@ -152,6 +164,7 @@ class DeviceNotification {
         _deepEquals(packageName, other.packageName) &&
         _deepEquals(appName, other.appName) &&
         _deepEquals(postedAt, other.postedAt) &&
+        _deepEquals(canReply, other.canReply) &&
         _deepEquals(title, other.title) &&
         _deepEquals(text, other.text);
   }
@@ -162,7 +175,7 @@ class DeviceNotification {
 
   @override
   String toString() {
-    return 'DeviceNotification(key: $key, packageName: $packageName, appName: $appName, postedAt: $postedAt, title: $title, text: $text)';
+    return 'DeviceNotification(key: $key, packageName: $packageName, appName: $appName, postedAt: $postedAt, canReply: $canReply, title: $title, text: $text)';
   }
 }
 
@@ -352,5 +365,24 @@ class NotificationsHostApi {
       isNullValid: true,
     );
     return pigeonVar_replyValue as NowPlaying?;
+  }
+
+  Future<void> reply(String key, String text) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.jarvis_in_flutter.NotificationsHostApi.reply$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[key, text],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }

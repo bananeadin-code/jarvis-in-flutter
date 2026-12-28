@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../confirmation/confirmation.dart';
 import '../pairing/credentials_controller.dart';
+import '../tools/comms_tools.dart';
 import '../tools/notification_tools.dart';
 import '../tools/phone_tools.dart';
 import '../tools/system_tools.dart';
@@ -64,6 +65,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               PopupMenuItem(
                 onTap: () => ref.read(deviceApiProvider).openPolicySettings(),
                 child: const Text('Acceso a No molestar'),
+              ),
+              PopupMenuItem(
+                onTap: () => ref.read(commsApiProvider).requestPermissions(),
+                child: const Text('Permisos de llamadas y contactos'),
+              ),
+              PopupMenuItem(
+                onTap: () =>
+                    ref.read(commsApiProvider).openAccessibilitySettings(),
+                child: const Text('Envío por WhatsApp'),
               ),
               PopupMenuItem(
                 onTap: () => ref.read(systemApiProvider).requestShizuku(),

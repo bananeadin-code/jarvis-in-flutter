@@ -9,6 +9,8 @@ DeviceNotification notification(
   String text,
   int minutesAgo, {
   bool canReply = true,
+  List<NotificationMessage> messages = const [],
+  String? conversation,
 }) {
   return DeviceNotification(
     key: '$app-$text',
@@ -20,8 +22,17 @@ DeviceNotification notification(
     title: 'Ana',
     text: text,
     canReply: canReply,
+    messages: messages,
+    conversation: conversation,
   );
 }
+
+NotificationMessage message(String text, int minutesAgo, [String? sender]) =>
+    NotificationMessage(
+      text: text,
+      time: now.subtract(Duration(minutes: minutesAgo)).millisecondsSinceEpoch,
+      sender: sender,
+    );
 
 class FakeNotificationsApi extends Fake implements NotificationsHostApi {
   var access = true;
@@ -87,6 +98,56 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'un chat trae toda la conversación en orden, no solo el último',
+    () async {
+      api.notifications = [
+        notification(
+          'WhatsApp',
+          '¿Vienes?',
+          1,
+          messages: [
+            message('Hola', 6, 'Ana'),
+            message('Ya salí', 4),
+            message('¿Vienes?', 1, 'Ana'),
+          ],
+        ),
+      ];
+
+      final result = await tools.read({});
+      final chat = (result['notificaciones']! as List).single as Map;
+
+      expect(chat, isNot(contains('texto')));
+      expect(chat['mensajes'], [
+        {'de': 'Ana', 'texto': 'Hola', 'haceMinutos': 6},
+        {'de': 'tú', 'texto': 'Ya salí', 'haceMinutos': 4},
+        {'de': 'Ana', 'texto': '¿Vienes?', 'haceMinutos': 1},
+      ]);
+    },
+  );
+
+  test('en grupos indica la conversación y limita los mensajes', () async {
+    api.notifications = [
+      notification(
+        'WhatsApp',
+        'm14',
+        1,
+        conversation: 'Familia',
+        messages: [for (var i = 0; i < 15; i++) message('m$i', 15 - i, 'Luis')],
+      ),
+    ];
+
+    final result = await tools.read({});
+    final chat = (result['notificaciones']! as List).single as Map;
+    final messages = chat['mensajes'] as List;
+
+    expect(chat['conversacion'], 'Familia');
+    expect(messages, hasLength(NotificationTools.maxMessages));
+    expect((messages.first as Map)['texto'], 'm5');
+    expect((messages.last as Map)['texto'], 'm14');
+    expect(chat['mensajesAnteriores'], 5);
+  });
 
   test('recorta los textos largos', () async {
     api.notifications = [notification('Gmail', 'a' * 1000, 1)];

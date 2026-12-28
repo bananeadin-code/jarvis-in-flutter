@@ -22,5 +22,9 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             DeviceController(applicationContext),
         )
+        CommsHostApi.setUp(
+            flutterEngine.dartExecutor.binaryMessenger,
+            CommsController(applicationContext, this),
+        )
     }
 }

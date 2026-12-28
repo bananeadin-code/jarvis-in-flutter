@@ -191,14 +191,61 @@ class NotificationsFlutterError (
 ) : RuntimeException()
 
 /** Generated class from Pigeon that represents data sent in messages. */
+data class NotificationMessage (
+  val text: String,
+  val time: Long,
+  val sender: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): NotificationMessage {
+      val text = pigeonVar_list[0] as String
+      val time = pigeonVar_list[1] as Long
+      val sender = pigeonVar_list[2] as String?
+      return NotificationMessage(text, time, sender)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      text,
+      time,
+      sender,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as NotificationMessage
+    return NotificationsApiPigeonUtils.deepEquals(this.text, other.text) && NotificationsApiPigeonUtils.deepEquals(this.time, other.time) && NotificationsApiPigeonUtils.deepEquals(this.sender, other.sender)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.text)
+    result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.time)
+    result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.sender)
+    return result
+  }
+  override fun toString(): String {
+    return "NotificationMessage(text=$text, time=$time, sender=$sender)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
 data class DeviceNotification (
   val key: String,
   val packageName: String,
   val appName: String,
   val postedAt: Long,
   val canReply: Boolean,
+  val messages: List<NotificationMessage>,
   val title: String? = null,
-  val text: String? = null
+  val text: String? = null,
+  val conversation: String? = null
 )
  {
   companion object {
@@ -208,9 +255,11 @@ data class DeviceNotification (
       val appName = pigeonVar_list[2] as String
       val postedAt = pigeonVar_list[3] as Long
       val canReply = pigeonVar_list[4] as Boolean
-      val title = pigeonVar_list[5] as String?
-      val text = pigeonVar_list[6] as String?
-      return DeviceNotification(key, packageName, appName, postedAt, canReply, title, text)
+      val messages = pigeonVar_list[5] as List<NotificationMessage>
+      val title = pigeonVar_list[6] as String?
+      val text = pigeonVar_list[7] as String?
+      val conversation = pigeonVar_list[8] as String?
+      return DeviceNotification(key, packageName, appName, postedAt, canReply, messages, title, text, conversation)
     }
   }
   fun toList(): List<Any?> {
@@ -220,8 +269,10 @@ data class DeviceNotification (
       appName,
       postedAt,
       canReply,
+      messages,
       title,
       text,
+      conversation,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -232,7 +283,7 @@ data class DeviceNotification (
       return true
     }
     val other = other as DeviceNotification
-    return NotificationsApiPigeonUtils.deepEquals(this.key, other.key) && NotificationsApiPigeonUtils.deepEquals(this.packageName, other.packageName) && NotificationsApiPigeonUtils.deepEquals(this.appName, other.appName) && NotificationsApiPigeonUtils.deepEquals(this.postedAt, other.postedAt) && NotificationsApiPigeonUtils.deepEquals(this.canReply, other.canReply) && NotificationsApiPigeonUtils.deepEquals(this.title, other.title) && NotificationsApiPigeonUtils.deepEquals(this.text, other.text)
+    return NotificationsApiPigeonUtils.deepEquals(this.key, other.key) && NotificationsApiPigeonUtils.deepEquals(this.packageName, other.packageName) && NotificationsApiPigeonUtils.deepEquals(this.appName, other.appName) && NotificationsApiPigeonUtils.deepEquals(this.postedAt, other.postedAt) && NotificationsApiPigeonUtils.deepEquals(this.canReply, other.canReply) && NotificationsApiPigeonUtils.deepEquals(this.messages, other.messages) && NotificationsApiPigeonUtils.deepEquals(this.title, other.title) && NotificationsApiPigeonUtils.deepEquals(this.text, other.text) && NotificationsApiPigeonUtils.deepEquals(this.conversation, other.conversation)
   }
 
   override fun hashCode(): Int {
@@ -242,12 +293,14 @@ data class DeviceNotification (
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.appName)
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.postedAt)
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.canReply)
+    result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.messages)
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.title)
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.text)
+    result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.conversation)
     return result
   }
   override fun toString(): String {
-    return "DeviceNotification(key=$key, packageName=$packageName, appName=$appName, postedAt=$postedAt, canReply=$canReply, title=$title, text=$text)"
+    return "DeviceNotification(key=$key, packageName=$packageName, appName=$appName, postedAt=$postedAt, canReply=$canReply, messages=$messages, title=$title, text=$text, conversation=$conversation)"
   }
 }
 
@@ -312,10 +365,15 @@ private open class NotificationsApiPigeonCodec : StandardMessageCodec() {
     return when (type) {
       129.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DeviceNotification.fromList(it)
+          NotificationMessage.fromList(it)
         }
       }
       130.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          DeviceNotification.fromList(it)
+        }
+      }
+      131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           NowPlaying.fromList(it)
         }
@@ -325,12 +383,16 @@ private open class NotificationsApiPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is DeviceNotification -> {
+      is NotificationMessage -> {
         stream.write(129)
         writeValue(stream, value.toList())
       }
-      is NowPlaying -> {
+      is DeviceNotification -> {
         stream.write(130)
+        writeValue(stream, value.toList())
+      }
+      is NowPlaying -> {
+        stream.write(131)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)

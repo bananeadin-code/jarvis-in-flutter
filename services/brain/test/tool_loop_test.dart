@@ -201,12 +201,14 @@ void main() {
       risk: RiskLevel.free,
     );
 
-    Future<Map<String, Object?>> run(
-      Future<Map<String, Object?>> Function(Map<String, Object?>) handler,
-    ) async {
-      final local = StreamController<Object?>();
-      final localSent = <ServerMessage>[];
-      final localProvider = ScriptedProvider((request) {
+    late StreamController<Object?> local;
+    late List<ServerMessage> localSent;
+    late ScriptedProvider localProvider;
+
+    Future<void> start(ServerToolHandler handler) async {
+      local = StreamController<Object?>();
+      localSent = [];
+      localProvider = ScriptedProvider((request) {
         if (request.messages.length == 1) {
           return Stream.value(TurnCompleted(toolTurn('spotify_status')));
         }
@@ -217,34 +219,76 @@ void main() {
         system: 'sistema',
         deviceName: 'Galaxy A53',
         send: (String frame) => localSent.add(ServerMessage.decode(frame)),
-        tools: ToolRegistry([status]),
+        tools: ToolRegistry([...deviceTools.all, status]),
         serverTools: {'spotify_status': handler},
         log: StringBuffer(),
       );
       unawaited(session.run(local.stream));
       local.add(const UserMessage(id: 'm1', text: '¿Qué suena?').encode());
       await pumpEventQueue();
-      expect(localSent.whereType<ToolRequest>(), isEmpty);
+    }
+
+    Future<Map<String, Object?>> finish() async {
+      await pumpEventQueue();
       expect(localSent.whereType<AssistantDone>().single.text, 'Listo, señor.');
       await local.close();
       return toolBlock(localProvider.requests.last);
     }
 
     test('se ejecutan en el Brain sin pedirle nada al teléfono', () async {
-      final block = await run((input) async => {'sonando': true});
+      await start((input, context) async => {'sonando': true});
 
+      expect(localSent.whereType<ToolRequest>(), isEmpty);
+      final block = await finish();
       expect(jsonDecode(block['content']! as String), {'sonando': true});
       expect(block, isNot(contains('is_error')));
     });
 
     test('sus errores llegan al modelo como explicación', () async {
-      final block = await run(
-        (input) async =>
+      await start(
+        (input, context) async =>
             throw const ServerToolException('Spotify no vinculado'),
       );
 
+      final block = await finish();
       expect(block['content'], 'Spotify no vinculado');
       expect(block['is_error'], isTrue);
     });
+
+    test('pueden pedirle al teléfono una acción libre', () async {
+      await start((input, context) async {
+        final opened = await context.phone('app_open', {'nombre': 'Spotify'});
+        return {'abierta': opened['abierta']};
+      });
+
+      final request = localSent.whereType<ToolRequest>().single;
+      expect(request.name, 'app_open');
+      expect(request.input, {'nombre': 'Spotify'});
+      local.add(
+        ToolResult(callId: request.callId, output: {'abierta': true}).encode(),
+      );
+
+      final block = await finish();
+      expect(jsonDecode(block['content']! as String), {'abierta': true});
+    });
+
+    test(
+      'nunca pueden usar por su cuenta una acción con confirmación',
+      () async {
+        await start((input, context) async {
+          await context.phone('whatsapp_send', {
+            'contacto': 'Ana',
+            'texto': 'Hola',
+          });
+          return {'enviado': true};
+        });
+
+        expect(localSent.whereType<ToolRequest>(), isEmpty);
+        expect(localSent.whereType<ConfirmRequest>(), isEmpty);
+        final block = await finish();
+        expect(block['is_error'], isTrue);
+        expect(block['content'], contains('whatsapp_send'));
+      },
+    );
   });
 }

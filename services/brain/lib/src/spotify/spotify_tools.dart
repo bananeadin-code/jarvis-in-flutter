@@ -21,9 +21,10 @@ const _playDefinition = ToolDefinition(
       'canciones que le gustan. Pon en busqueda solo el nombre, sin palabras '
       'como «playlist» o «canción», y el artista aparte. La respuesta dice si '
       'de verdad empezó a sonar y qué suena; nunca digas que suena si sonando '
-      'es false. Si no hay dispositivo activo, abre Spotify con app_open y '
-      'vuelve a intentarlo. Prefiere esta herramienta a media_play_search '
-      'para todo lo de Spotify.',
+      'es false. Si Spotify no está abierto, la herramienta lo abre sola en '
+      'el teléfono y espera a que aparezca. Para Spotify usa siempre esta '
+      'herramienta; si falla, explícale al usuario el motivo y nunca '
+      'recurras a media_play_search.',
   risk: RiskLevel.free,
   inputSchema: {
     'type': 'object',
@@ -135,6 +136,8 @@ class SpotifyTools {
   SpotifyTools(
     this._api, {
     this.settle = const Duration(milliseconds: 1500),
+    this.wakeInterval = const Duration(seconds: 1),
+    this.wakeAttempts = 10,
     Sleep? sleep,
   }) : _sleep = sleep ?? Future<void>.delayed;
 
@@ -151,6 +154,8 @@ class SpotifyTools {
 
   final SpotifyClient _api;
   final Duration settle;
+  final Duration wakeInterval;
+  final int wakeAttempts;
   final Sleep _sleep;
 
   List<ServerTool> get tools => [
@@ -164,7 +169,10 @@ class SpotifyTools {
     ServerTool(definition: _statusDefinition, run: status),
   ];
 
-  Future<Map<String, Object?>> play(Map<String, Object?> input) async {
+  Future<Map<String, Object?>> play(
+    Map<String, Object?> input, [
+    ServerToolContext? context,
+  ]) async {
     final type = input['tipo'];
     if (type is! String || !types.contains(type)) {
       throw FormatException('Tipo no válido: $type');
@@ -178,7 +186,10 @@ class SpotifyTools {
     if (type != 'me_gusta' && query == null) {
       throw const FormatException('Falta busqueda.');
     }
-    final device = await _device(_optionalText(input, 'dispositivo', 80));
+    final device = await _device(
+      _optionalText(input, 'dispositivo', 80),
+      context,
+    );
     final target = await _target(type, query, artist);
     if (target == null) {
       return {
@@ -212,7 +223,10 @@ class SpotifyTools {
     };
   }
 
-  Future<Map<String, Object?>> playlists(Map<String, Object?> input) async {
+  Future<Map<String, Object?>> playlists(
+    Map<String, Object?> input, [
+    ServerToolContext? context,
+  ]) async {
     final mine = await _ownPlaylists();
     return {
       'total': mine.length,
@@ -223,7 +237,10 @@ class SpotifyTools {
     };
   }
 
-  Future<Map<String, Object?>> queue(Map<String, Object?> input) async {
+  Future<Map<String, Object?>> queue(
+    Map<String, Object?> input, [
+    ServerToolContext? context,
+  ]) async {
     final query = _optionalText(input, 'busqueda', 200);
     if (query == null) {
       throw const FormatException('Falta busqueda.');
@@ -245,7 +262,10 @@ class SpotifyTools {
     return {'ok': true, 'encolada': track['name'], 'artista': _artists(track)};
   }
 
-  Future<Map<String, Object?>> like(Map<String, Object?> input) async {
+  Future<Map<String, Object?>> like(
+    Map<String, Object?> input, [
+    ServerToolContext? context,
+  ]) async {
     final current = await _api.get('/me/player/currently-playing');
     final item = current['item'];
     if (item is! Map<String, Object?> || item['uri'] is! String) {
@@ -255,7 +275,10 @@ class SpotifyTools {
     return {'ok': true, 'guardada': item['name'], 'artista': _artists(item)};
   }
 
-  Future<Map<String, Object?>> mode(Map<String, Object?> input) async {
+  Future<Map<String, Object?>> mode(
+    Map<String, Object?> input, [
+    ServerToolContext? context,
+  ]) async {
     final shuffle = input['aleatorio'];
     final repeat = input['repetir'];
     if (shuffle == null && repeat == null) {
@@ -276,7 +299,10 @@ class SpotifyTools {
     return {'ok': true, 'aleatorio': ?shuffle, 'repetir': ?repeat};
   }
 
-  Future<Map<String, Object?>> devices(Map<String, Object?> input) async {
+  Future<Map<String, Object?>> devices(
+    Map<String, Object?> input, [
+    ServerToolContext? context,
+  ]) async {
     final available = await _devices();
     return {
       'dispositivos': [
@@ -286,12 +312,15 @@ class SpotifyTools {
     };
   }
 
-  Future<Map<String, Object?>> transfer(Map<String, Object?> input) async {
+  Future<Map<String, Object?>> transfer(
+    Map<String, Object?> input, [
+    ServerToolContext? context,
+  ]) async {
     final name = _optionalText(input, 'dispositivo', 80);
     if (name == null) {
       throw const FormatException('Falta dispositivo.');
     }
-    final device = await _device(name);
+    final device = await _device(name, context);
     await _api.put(
       '/me/player',
       body: {
@@ -302,7 +331,10 @@ class SpotifyTools {
     return {'ok': true, 'dispositivo': device.name};
   }
 
-  Future<Map<String, Object?>> status(Map<String, Object?> input) async {
+  Future<Map<String, Object?>> status(
+    Map<String, Object?> input, [
+    ServerToolContext? context,
+  ]) async {
     final state = await _api.get('/me/player');
     if (state.isEmpty) {
       return {
@@ -439,13 +471,38 @@ class SpotifyTools {
     ];
   }
 
-  Future<_Device> _device(String? name) async {
-    final available = await _devices();
+  Future<List<_Device>> _wake(ServerToolContext? context) async {
+    var available = await _devices();
+    if (available.isNotEmpty || context == null) {
+      return available;
+    }
+    try {
+      final opened = await context.phone('app_open', {'nombre': 'Spotify'});
+      if (opened['abierta'] != true) {
+        return available;
+      }
+    } on ServerToolException {
+      return available;
+    }
+    for (var attempt = 0; attempt < wakeAttempts; attempt++) {
+      await _sleep(wakeInterval);
+      available = await _devices();
+      if (available.isNotEmpty) {
+        break;
+      }
+    }
+    return available;
+  }
+
+  Future<_Device> _device(String? name, ServerToolContext? context) async {
+    final available = await _wake(context);
     if (available.isEmpty) {
       throw const SpotifyException(
         'no_device',
-        'Spotify no está abierto en ningún dispositivo. Abre Spotify en el '
-            'teléfono con app_open y vuelve a intentarlo.',
+        'Spotify no apareció como dispositivo ni después de abrirlo en el '
+            'teléfono. No uses media_play_search como alternativa: pídele al '
+            'usuario que abra Spotify y reproduzca cualquier canción un '
+            'momento, y después vuelve a intentarlo.',
       );
     }
     if (name != null) {

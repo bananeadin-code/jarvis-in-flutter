@@ -9,6 +9,8 @@ import 'http/device_routes.dart';
 import 'http/health.dart';
 import 'http/middleware.dart';
 import 'llm/model_provider.dart';
+import 'spotify/spotify_auth.dart';
+import 'tools/server_tools.dart';
 import 'tools/tool_registry.dart';
 
 Handler buildApp({
@@ -17,11 +19,13 @@ Handler buildApp({
   ModelProvider? provider,
   String system = jarvisPersona,
   ToolRegistry? tools,
+  Map<String, ServerToolHandler> serverTools = const {},
+  SpotifyAuth? spotify,
 }) {
   final authenticated = const Pipeline().addMiddleware(requireDevice(registry));
   final admin = const Pipeline()
       .addMiddleware(requireAdmin(adminToken))
-      .addHandler(adminRouter(registry).call);
+      .addHandler(adminRouter(registry, spotify: spotify).call);
 
   final router = Router()
     ..get('/health', healthHandler)
@@ -37,6 +41,7 @@ Handler buildApp({
           provider: provider,
           system: system,
           tools: tools ?? deviceTools,
+          serverTools: serverTools,
         ),
       ),
     );

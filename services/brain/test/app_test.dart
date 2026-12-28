@@ -140,4 +140,52 @@ void main() {
     expect(revoked.statusCode, 204);
     expect((await send('GET', '/me', token: token)).statusCode, 401);
   });
+
+  test('Spotify sin configurar lo dice y no ofrece vincular', () async {
+    expect(await json(await send('GET', '/admin/spotify', token: adminToken)), {
+      'configured': false,
+      'linked': false,
+    });
+    expect(
+      (await send(
+        'POST',
+        '/admin/spotify/login',
+        token: adminToken,
+      )).statusCode,
+      404,
+    );
+  });
+
+  test('Spotify da el enlace de vinculación y valida el estado', () async {
+    final spotify = SpotifyAuth(
+      clientId: 'cliente',
+      redirectUri: 'http://127.0.0.1:8888/callback',
+      tokenFile: File('${temp.path}/spotify.json'),
+    );
+    app = buildApp(
+      registry: DeviceRegistry(File('${temp.path}/devices.json')),
+      adminToken: adminToken,
+      spotify: spotify,
+    );
+
+    expect((await send('POST', '/admin/spotify/login')).statusCode, 403);
+    final login = await json(
+      await send('POST', '/admin/spotify/login', token: adminToken),
+    );
+    expect(login['url'], startsWith('https://accounts.spotify.com/authorize'));
+    expect(login['redirectUri'], 'http://127.0.0.1:8888/callback');
+
+    final wrong = await send(
+      'POST',
+      '/admin/spotify/callback',
+      token: adminToken,
+      body: {'code': 'codigo', 'state': 'otro'},
+    );
+    expect(wrong.statusCode, 400);
+    expect((await json(wrong))['error'], 'invalid_state');
+    expect(await json(await send('GET', '/admin/spotify', token: adminToken)), {
+      'configured': true,
+      'linked': false,
+    });
+  });
 }

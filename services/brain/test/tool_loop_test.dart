@@ -193,4 +193,58 @@ void main() {
     expect(outcomes.last.content, contains('límite'));
     await frames.close();
   });
+
+  group('herramientas del Brain', () {
+    const status = ToolDefinition(
+      name: 'spotify_status',
+      description: 'Estado de Spotify.',
+      risk: RiskLevel.free,
+    );
+
+    Future<Map<String, Object?>> run(
+      Future<Map<String, Object?>> Function(Map<String, Object?>) handler,
+    ) async {
+      final local = StreamController<Object?>();
+      final localSent = <ServerMessage>[];
+      final localProvider = ScriptedProvider((request) {
+        if (request.messages.length == 1) {
+          return Stream.value(TurnCompleted(toolTurn('spotify_status')));
+        }
+        return answer('Listo, señor.');
+      });
+      final session = ConversationSession(
+        provider: localProvider,
+        system: 'sistema',
+        deviceName: 'Galaxy A53',
+        send: (String frame) => localSent.add(ServerMessage.decode(frame)),
+        tools: ToolRegistry([status]),
+        serverTools: {'spotify_status': handler},
+        log: StringBuffer(),
+      );
+      unawaited(session.run(local.stream));
+      local.add(const UserMessage(id: 'm1', text: '¿Qué suena?').encode());
+      await pumpEventQueue();
+      expect(localSent.whereType<ToolRequest>(), isEmpty);
+      expect(localSent.whereType<AssistantDone>().single.text, 'Listo, señor.');
+      await local.close();
+      return toolBlock(localProvider.requests.last);
+    }
+
+    test('se ejecutan en el Brain sin pedirle nada al teléfono', () async {
+      final block = await run((input) async => {'sonando': true});
+
+      expect(jsonDecode(block['content']! as String), {'sonando': true});
+      expect(block, isNot(contains('is_error')));
+    });
+
+    test('sus errores llegan al modelo como explicación', () async {
+      final block = await run(
+        (input) async =>
+            throw const ServerToolException('Spotify no vinculado'),
+      );
+
+      expect(block['content'], 'Spotify no vinculado');
+      expect(block['is_error'], isTrue);
+    });
+  });
 }

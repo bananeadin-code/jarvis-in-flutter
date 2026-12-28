@@ -7,12 +7,14 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../assistant/conversation_session.dart';
 import '../llm/model_provider.dart';
 import 'auth_middleware.dart';
+import '../tools/server_tools.dart';
 import '../tools/tool_registry.dart';
 
 Handler conversationSocket({
   required ModelProvider provider,
   required String system,
   required ToolRegistry tools,
+  Map<String, ServerToolHandler> serverTools = const {},
 }) {
   return (Request request) {
     final device = deviceOf(request);
@@ -25,6 +27,7 @@ Handler conversationSocket({
         system: system,
         deviceName: device.name,
         tools: tools,
+        serverTools: serverTools,
         send: channel.sink.add,
       );
       unawaited(session.run(channel.stream).whenComplete(channel.sink.close));

@@ -15,7 +15,11 @@ class Config {
     this.maxSubscriptionUtilization = 0.8,
     this.adminToken,
     this.brainUrl = 'http://localhost:8080',
+    this.spotifyClientId,
+    this.spotifyRedirectUri = defaultSpotifyRedirectUri,
   });
+
+  static const defaultSpotifyRedirectUri = 'http://127.0.0.1:8888/callback';
 
   static const defaultModel = 'claude-opus-5-5';
   static const defaultEffort = 'low';
@@ -35,11 +39,16 @@ class Config {
   final double maxSubscriptionUtilization;
   final String? adminToken;
   final String brainUrl;
+  final String? spotifyClientId;
+  final String spotifyRedirectUri;
+
+  bool get hasSpotify => spotifyClientId?.isNotEmpty ?? false;
 
   bool get isProduction => environment == 'production';
 
   String get devicesFile => '$jarvisHome/devices.json';
   String get profileFile => '$jarvisHome/profile.md';
+  String get spotifyTokenFile => '$jarvisHome/spotify.json';
 
   String requireApiKey() {
     final key = anthropicApiKey;
@@ -88,6 +97,9 @@ class Config {
       maxSubscriptionUtilization: utilization,
       adminToken: values['JARVIS_ADMIN_TOKEN'],
       brainUrl: values['JARVIS_BRAIN_URL'] ?? 'http://localhost:$port',
+      spotifyClientId: values['SPOTIFY_CLIENT_ID'],
+      spotifyRedirectUri:
+          values['SPOTIFY_REDIRECT_URI'] ?? defaultSpotifyRedirectUri,
     );
   }
 }

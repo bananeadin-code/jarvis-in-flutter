@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'device_api.g.dart';
+import 'media_tools.dart';
 import 'system_api.g.dart';
 import 'system_tools.dart';
 
@@ -12,7 +13,9 @@ class PhoneTools {
   PhoneTools(
     this._device,
     this._system, {
+    this.isPlaying,
     this.lockDelay = const Duration(seconds: 3),
+    this.playCheckDelay = const Duration(seconds: 2),
   });
 
   static const _ringers = {
@@ -65,6 +68,9 @@ class PhoneTools {
         'Jarvis no tiene acceso a No molestar. El usuario debe activarlo '
         'desde el menú de Jarvis, en Acceso a No molestar.',
   };
+  static const _silent =
+      'La app se abrió pero no empezó a sonar. No le digas al usuario que ya '
+      'suena; ofrécele intentarlo de otra forma.';
   static const _gamma = 2.2;
   static const _maxLabel = 80;
   static const _maxOptions = 8;
@@ -72,6 +78,8 @@ class PhoneTools {
   final DeviceHostApi _device;
   final SystemHostApi _system;
   final Duration lockDelay;
+  final Duration playCheckDelay;
+  final Future<bool> Function()? isPlaying;
 
   static int levelFromPercent(int percent, int top) =>
       top <= 0 ? 0 : max(1, (top * pow(percent / 100, _gamma)).round());
@@ -250,12 +258,15 @@ class PhoneTools {
             : 'Esa app de música no está instalada.',
       };
     }
+    final sounding = await _startedPlaying();
     return {
       'ok': true,
       'busqueda': query.trim(),
       'tipo': type,
       'artista': ?(_withArtist.contains(focus) ? byArtist : null),
       'app': app,
+      'sonando': ?sounding,
+      if (sounding == false) 'aviso': _silent,
     };
   }
 
@@ -325,6 +336,20 @@ class PhoneTools {
     };
   }
 
+  Future<bool?> _startedPlaying() async {
+    final check = isPlaying;
+    if (check == null) {
+      return null;
+    }
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await Future<void>.delayed(playCheckDelay);
+      if (await check()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static const _noClock = {
     'ok': false,
     'mensaje':
@@ -357,6 +382,9 @@ class PhoneTools {
 final deviceApiProvider = Provider<DeviceHostApi>((ref) => DeviceHostApi());
 
 final phoneToolsProvider = Provider<PhoneTools>(
-  (ref) =>
-      PhoneTools(ref.watch(deviceApiProvider), ref.watch(systemApiProvider)),
+  (ref) => PhoneTools(
+    ref.watch(deviceApiProvider),
+    ref.watch(systemApiProvider),
+    isPlaying: ref.watch(mediaApiProvider).isPlaying,
+  ),
 );

@@ -12,7 +12,21 @@ Future<void> main() async {
       'JARVIS_ADMIN_TOKEN no está definido: las rutas /admin están desactivadas',
     );
   }
-  final tools = deviceTools;
+  final spotifyAuth = config.hasSpotify
+      ? SpotifyAuth(
+          clientId: config.spotifyClientId!,
+          redirectUri: config.spotifyRedirectUri,
+          tokenFile: File(config.spotifyTokenFile),
+        )
+      : null;
+  final spotifyClient = spotifyAuth == null ? null : SpotifyClient(spotifyAuth);
+  final serverTools = spotifyClient == null
+      ? const <ServerTool>[]
+      : SpotifyTools(spotifyClient).tools;
+  final tools = ToolRegistry([
+    ...deviceTools.all,
+    for (final tool in serverTools) tool.definition,
+  ]);
   final toolServer = McpToolServer(tools);
   if (config.provider == 'subscription') {
     await toolServer.start();
@@ -29,6 +43,10 @@ Future<void> main() async {
       adminToken: config.adminToken,
       provider: provider,
       tools: tools,
+      serverTools: {
+        for (final tool in serverTools) tool.definition.name: tool.run,
+      },
+      spotify: spotifyAuth,
       system: system,
     ),
     InternetAddress.anyIPv4,
@@ -37,7 +55,12 @@ Future<void> main() async {
   stdout.writeln(
     'Brain escuchando en el puerto ${server.port} '
     '(${config.environment}, modelo vía ${provider.name}, '
-    'perfil ${hasProfile ? 'cargado' : 'sin cargar'})',
+    'perfil ${hasProfile ? 'cargado' : 'sin cargar'}, '
+    'Spotify ${spotifyAuth == null
+        ? 'sin configurar'
+        : spotifyAuth.linked
+        ? 'vinculado'
+        : 'sin vincular'})',
   );
   final shutdown = Completer<void>();
   for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm]) {
@@ -52,6 +75,8 @@ Future<void> main() async {
   stdout.writeln('Apagando el Brain');
   await server.close();
   provider.close();
+  spotifyClient?.close();
+  spotifyAuth?.close();
   await toolServer.close();
   exit(0);
 }

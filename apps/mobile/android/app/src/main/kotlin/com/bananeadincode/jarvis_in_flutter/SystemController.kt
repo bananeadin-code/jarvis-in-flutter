@@ -22,7 +22,7 @@ class SystemController(private val context: Context) : SystemHostApi {
         .daemon(false)
         .processNameSuffix("shell")
         .tag("jarvis-shell")
-        .version(1)
+        .version(2)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -63,6 +63,14 @@ class SystemController(private val context: Context) : SystemHostApi {
 
     override suspend fun setBluetooth(enabled: Boolean): Long =
         runShell { it.setBluetooth(enabled) }
+
+    override suspend fun setBrightness(level: Long): Long =
+        runShell { it.setBrightness(level.toInt()) }
+
+    override suspend fun setAutoBrightness(enabled: Boolean): Long =
+        runShell { it.setAutoBrightness(enabled) }
+
+    override suspend fun lockScreen(): Long = runShell { it.lockScreen() }
 
     private suspend fun runShell(action: (IShellService) -> Int): Long {
         if (!shizukuState().granted) {

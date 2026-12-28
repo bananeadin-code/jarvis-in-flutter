@@ -270,6 +270,9 @@ interface SystemHostApi {
   suspend fun setWifi(enabled: Boolean): Long
   suspend fun setMobileData(enabled: Boolean): Long
   suspend fun setBluetooth(enabled: Boolean): Long
+  suspend fun setBrightness(level: Long): Long
+  suspend fun setAutoBrightness(enabled: Boolean): Long
+  suspend fun lockScreen(): Long
 
   companion object {
     /** The codec used by SystemHostApi. */
@@ -358,6 +361,61 @@ interface SystemHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.setBluetooth(enabledArg))
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.setBrightness$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val levelArg = args[0] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.setBrightness(levelArg))
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.setAutoBrightness$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val enabledArg = args[0] as Boolean
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.setAutoBrightness(enabledArg))
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.lockScreen$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.lockScreen())
               } catch (exception: Throwable) {
                 SystemApiPigeonUtils.wrapError(exception)
               }

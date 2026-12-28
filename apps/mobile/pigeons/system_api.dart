@@ -36,4 +36,13 @@ abstract class SystemHostApi {
 
   @async
   int setBluetooth(bool enabled);
+
+  @async
+  int setBrightness(int level);
+
+  @async
+  int setAutoBrightness(bool enabled);
+
+  @async
+  int lockScreen();
 }

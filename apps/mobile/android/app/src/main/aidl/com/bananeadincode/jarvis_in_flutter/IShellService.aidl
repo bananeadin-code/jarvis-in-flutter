@@ -8,4 +8,10 @@ interface IShellService {
     int setMobileData(boolean enabled) = 2;
 
     int setBluetooth(boolean enabled) = 3;
+
+    int setBrightness(int level) = 4;
+
+    int setAutoBrightness(boolean enabled) = 5;
+
+    int lockScreen() = 6;
 }

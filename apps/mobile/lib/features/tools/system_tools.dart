@@ -8,7 +8,7 @@ class SystemTools {
   SystemTools(this._api, {this.disableDelay = const Duration(seconds: 2)});
 
   static const _networks = {'wifi', 'datos', 'bluetooth'};
-  static const _noShizuku = {
+  static const noShizuku = {
     'shizuku': false,
     'mensaje':
         'Shizuku no está activo. El usuario debe abrir la app Shizuku y '
@@ -31,7 +31,7 @@ class SystemTools {
       throw FormatException('Valor de encender no válido: $enable');
     }
     if (!(await _api.shizukuState()).granted) {
-      return _noShizuku;
+      return noShizuku;
     }
     Future<int> apply() => switch (network) {
       'wifi' => _api.setWifi(enable),

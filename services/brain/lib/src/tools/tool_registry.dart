@@ -222,4 +222,232 @@ final deviceTools = ToolRegistry(const [
       'additionalProperties': false,
     },
   ),
+  ToolDefinition(
+    name: 'device_status',
+    description:
+        'Devuelve el estado del teléfono del usuario: batería y si está '
+        'cargando, linterna, modo de sonido, No molestar, brillo, wifi, '
+        'Bluetooth, la red activa y los audífonos o bocinas conectados. '
+        'Úsala antes de cambiar algo cuando necesites saber cómo está.',
+    risk: RiskLevel.free,
+  ),
+  ToolDefinition(
+    name: 'flashlight_set',
+    description: 'Enciende o apaga la linterna del teléfono del usuario.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'encender': {
+          'type': 'boolean',
+          'description': 'true para encender, false para apagar.',
+        },
+      },
+      'required': ['encender'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'dnd_set',
+    description:
+        'Cambia el modo No molestar del teléfono del usuario. prioridad deja '
+        'pasar solo lo marcado como importante, alarmas solo las alarmas, '
+        'silencio_total no deja pasar nada y desactivado lo quita.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'modo': {
+          'type': 'string',
+          'enum': ['desactivado', 'prioridad', 'alarmas', 'silencio_total'],
+        },
+      },
+      'required': ['modo'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'ringer_set',
+    description:
+        'Cambia el modo de sonido del timbre y las notificaciones del '
+        'teléfono del usuario: normal, vibrar o silencio. No cambia el '
+        'volumen de la música.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'modo': {
+          'type': 'string',
+          'enum': ['normal', 'vibrar', 'silencio'],
+        },
+      },
+      'required': ['modo'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'alarm_set',
+    description:
+        'Crea una alarma en el reloj del teléfono del usuario a la hora '
+        'indicada, en formato de 24 horas. Sin días suena una sola vez; con '
+        'días se repite cada semana. Usa device_time si necesitas saber la '
+        'hora actual para calcular la alarma.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'hora': {'type': 'integer', 'minimum': 0, 'maximum': 23},
+        'minuto': {'type': 'integer', 'minimum': 0, 'maximum': 59},
+        'etiqueta': {
+          'type': 'string',
+          'maxLength': 80,
+          'description': 'Nombre corto de la alarma.',
+        },
+        'dias': {
+          'type': 'array',
+          'items': {
+            'type': 'string',
+            'enum': [
+              'lunes',
+              'martes',
+              'miércoles',
+              'jueves',
+              'viernes',
+              'sábado',
+              'domingo',
+            ],
+          },
+          'description': 'Días en que se repite.',
+        },
+      },
+      'required': ['hora', 'minuto'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'timer_set',
+    description:
+        'Inicia un temporizador en el reloj del teléfono del usuario por '
+        'los segundos indicados, por ejemplo 600 para diez minutos.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'segundos': {'type': 'integer', 'minimum': 1, 'maximum': 86400},
+        'etiqueta': {
+          'type': 'string',
+          'maxLength': 80,
+          'description': 'Nombre corto del temporizador.',
+        },
+      },
+      'required': ['segundos'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'app_open',
+    description:
+        'Abre una app instalada en el teléfono del usuario por su nombre, '
+        'como WhatsApp, Cámara o Spotify. Si hay varias parecidas devuelve '
+        'las opciones para que le preguntes cuál.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'nombre': {
+          'type': 'string',
+          'maxLength': 60,
+          'description': 'El nombre de la app como aparece en el teléfono.',
+        },
+      },
+      'required': ['nombre'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'media_play_search',
+    description:
+        'Busca y reproduce música en el teléfono del usuario. Indica el tipo '
+        'cuando lo sepas: playlist para una lista, sobre todo las del propio '
+        'usuario; artista, album o cancion; cualquiera para géneros, ánimos '
+        'o búsquedas libres. Pon en busqueda solo el nombre, sin palabras '
+        'como «playlist» o «canción», y el artista aparte cuando el usuario '
+        'lo diga para un álbum o una canción. Si el usuario no dice la app, '
+        'usa cualquiera. Después puedes usar media_now_playing para '
+        'confirmar qué empezó a sonar.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'busqueda': {
+          'type': 'string',
+          'maxLength': 200,
+          'description':
+              'El nombre de lo que hay que reproducir, por ejemplo «Gym», '
+              '«Bohemian Rhapsody» o «jazz para estudiar».',
+        },
+        'tipo': {
+          'type': 'string',
+          'enum': ['cualquiera', 'playlist', 'artista', 'album', 'cancion'],
+          'description': 'Qué es lo que se busca; cualquiera por defecto.',
+        },
+        'artista': {
+          'type': 'string',
+          'maxLength': 100,
+          'description': 'El artista del álbum o la canción, si se conoce.',
+        },
+        'app': {
+          'type': 'string',
+          'enum': ['cualquiera', 'spotify', 'youtube_music'],
+        },
+      },
+      'required': ['busqueda'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'maps_navigate',
+    description:
+        'Inicia la navegación en Google Maps desde la ubicación actual del '
+        'usuario hasta un destino, que puede ser una dirección, un lugar o '
+        'un tipo de sitio como «gasolinera».',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'destino': {'type': 'string', 'maxLength': 200},
+        'modo': {
+          'type': 'string',
+          'enum': ['auto', 'caminando', 'bicicleta'],
+          'description': 'Cómo viaja el usuario; auto por defecto.',
+        },
+      },
+      'required': ['destino'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'brightness_set',
+    description:
+        'Cambia el brillo de la pantalla del teléfono del usuario a un '
+        'porcentaje, o activa o desactiva el brillo automático. Fijar un '
+        'porcentaje quita el automático salvo que también pidas automatico '
+        'true. Para subir o bajar un poco, consulta antes device_status.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'porcentaje': {'type': 'integer', 'minimum': 0, 'maximum': 100},
+        'automatico': {'type': 'boolean'},
+      },
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'screen_lock',
+    description:
+        'Bloquea y apaga la pantalla del teléfono del usuario unos segundos '
+        'después de tu respuesta.',
+    risk: RiskLevel.free,
+  ),
 ]);

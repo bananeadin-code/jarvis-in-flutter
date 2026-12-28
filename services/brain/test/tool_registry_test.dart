@@ -3,7 +3,7 @@ import 'package:test/test.dart';
 
 void main() {
   test(
-    'el catálogo del teléfono incluye música, notificaciones, sistema y apps',
+    'el catálogo incluye música, notificaciones, sistema, apps y mensajería',
     () {
       final names = deviceTools.apiTools.map((tool) => tool['name']);
 
@@ -26,8 +26,15 @@ void main() {
         'maps_navigate',
         'brightness_set',
         'screen_lock',
+        'contacts_find',
+        'whatsapp_send',
+        'sms_send',
+        'call_start',
+        'call_answer',
+        'call_end',
+        'location_get',
       ]);
-      expect(deviceTools.mcpTools, hasLength(18));
+      expect(deviceTools.mcpTools, hasLength(25));
     },
   );
 
@@ -113,5 +120,47 @@ void main() {
       'cancion',
     ]);
     expect(enumOf('maps_navigate', 'modo'), ['auto', 'caminando', 'bicicleta']);
+  });
+
+  test('mandar mensajes y llamar piden confirmación; lo demás es libre', () {
+    const engine = PolicyEngine();
+    final trust = TrustContext(now: DateTime(2026, 12, 28));
+
+    for (final name in ['whatsapp_send', 'sms_send', 'call_start']) {
+      expect(
+        engine.decide(deviceTools[name], trust, {
+          'contacto': 'Ana',
+          'texto': 'Hola',
+        }),
+        isA<NeedsApproval>(),
+        reason: name,
+      );
+    }
+    for (final name in [
+      'contacts_find',
+      'call_answer',
+      'call_end',
+      'location_get',
+    ]) {
+      expect(
+        engine.decide(deviceTools[name], trust, const {}),
+        isA<Allow>(),
+        reason: name,
+      );
+    }
+  });
+
+  test('los envíos se resumen con el contacto y el texto', () {
+    const input = {'contacto': 'Ana', 'texto': 'Llego en 10'};
+
+    expect(
+      deviceTools['whatsapp_send']!.summary(input),
+      'Enviar por WhatsApp a Ana: «Llego en 10»',
+    );
+    expect(
+      deviceTools['sms_send']!.summary(input),
+      'Enviar un SMS a Ana: «Llego en 10»',
+    );
+    expect(deviceTools['call_start']!.summary(input), 'Llamar a Ana');
   });
 }

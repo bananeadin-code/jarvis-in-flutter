@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'comms_tools.dart';
 import 'media_tools.dart';
 import 'notification_tools.dart';
 import 'phone_tools.dart';
@@ -23,6 +24,7 @@ final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
   final notifications = ref.watch(notificationToolsProvider);
   final system = ref.watch(systemToolsProvider);
   final phone = ref.watch(phoneToolsProvider);
+  final comms = ref.watch(commsToolsProvider);
   return {
     'device_time': deviceTime,
     'media_control': media.control,
@@ -42,5 +44,12 @@ final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
     'maps_navigate': phone.navigate,
     'brightness_set': phone.brightness,
     'screen_lock': phone.lockScreen,
+    'contacts_find': comms.findContacts,
+    'whatsapp_send': comms.sendWhatsApp,
+    'sms_send': comms.sendSms,
+    'call_start': comms.call,
+    'call_answer': comms.answerCall,
+    'call_end': comms.endCall,
+    'location_get': comms.location,
   };
 });

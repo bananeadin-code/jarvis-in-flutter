@@ -1,8 +1,8 @@
 package com.bananeadincode.jarvis_in_flutter
 
 import android.app.Notification
+import android.app.Person
 import android.app.RemoteInput
-import android.os.Bundle
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,6 +10,9 @@ import android.content.pm.PackageManager
 import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Bundle
+import android.os.Parcelable
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -86,9 +89,49 @@ class NotificationsController(private val context: Context) : NotificationsHostA
             appName = appName(notification.packageName),
             postedAt = notification.postTime,
             canReply = replyAction(notification) != null,
+            messages = messagesOf(extras),
             title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             text = text?.toString(),
+            conversation = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+                ?.toString(),
         )
+    }
+
+    private fun messagesOf(extras: Bundle): List<NotificationMessage> =
+        parcelablesOf(extras, Notification.EXTRA_MESSAGES)
+            .filterIsInstance<Bundle>()
+            .mapNotNull { message ->
+                val text = message.getCharSequence(KEY_TEXT)?.toString()
+                    ?: return@mapNotNull null
+                NotificationMessage(
+                    text = text,
+                    time = message.getLong(KEY_TIME),
+                    sender = senderOf(message),
+                )
+            }
+            .takeLast(MAX_MESSAGES)
+
+    private fun parcelablesOf(extras: Bundle, key: String): List<Parcelable> {
+        val values = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extras.getParcelableArray(key, Parcelable::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            extras.getParcelableArray(key)
+        }
+        return values?.toList().orEmpty()
+    }
+
+    private fun senderOf(message: Bundle): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val person = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                message.getParcelable(KEY_SENDER_PERSON, Person::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                message.getParcelable(KEY_SENDER_PERSON)
+            }
+            person?.name?.let { return it.toString() }
+        }
+        return message.getCharSequence(KEY_SENDER)?.toString()
     }
 
     override fun reply(key: String, text: String) {
@@ -117,5 +160,13 @@ class NotificationsController(private val context: Context) : NotificationsHostA
         manager.getApplicationLabel(manager.getApplicationInfo(packageName, 0)).toString()
     } catch (error: PackageManager.NameNotFoundException) {
         packageName
+    }
+
+    companion object {
+        private const val KEY_TEXT = "text"
+        private const val KEY_TIME = "time"
+        private const val KEY_SENDER = "sender"
+        private const val KEY_SENDER_PERSON = "sender_person"
+        private const val MAX_MESSAGES = 25
     }
 }

@@ -97,6 +97,56 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
+class NotificationMessage {
+  NotificationMessage({required this.text, required this.time, this.sender});
+
+  String text;
+
+  int time;
+
+  String? sender;
+
+  List<Object?> _toList() {
+    return <Object?>[text, time, sender];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NotificationMessage decode(Object result) {
+    result as List<Object?>;
+    return NotificationMessage(
+      text: result[0]! as String,
+      time: result[1]! as int,
+      sender: result[2] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NotificationMessage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(text, other.text) &&
+        _deepEquals(time, other.time) &&
+        _deepEquals(sender, other.sender);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NotificationMessage(text: $text, time: $time, sender: $sender)';
+  }
+}
+
 class DeviceNotification {
   DeviceNotification({
     required this.key,
@@ -104,8 +154,10 @@ class DeviceNotification {
     required this.appName,
     required this.postedAt,
     required this.canReply,
+    required this.messages,
     this.title,
     this.text,
+    this.conversation,
   });
 
   String key;
@@ -118,9 +170,13 @@ class DeviceNotification {
 
   bool canReply;
 
+  List<NotificationMessage> messages;
+
   String? title;
 
   String? text;
+
+  String? conversation;
 
   List<Object?> _toList() {
     return <Object?>[
@@ -129,8 +185,10 @@ class DeviceNotification {
       appName,
       postedAt,
       canReply,
+      messages,
       title,
       text,
+      conversation,
     ];
   }
 
@@ -146,8 +204,10 @@ class DeviceNotification {
       appName: result[2]! as String,
       postedAt: result[3]! as int,
       canReply: result[4]! as bool,
-      title: result[5] as String?,
-      text: result[6] as String?,
+      messages: (result[5]! as List<Object?>).cast<NotificationMessage>(),
+      title: result[6] as String?,
+      text: result[7] as String?,
+      conversation: result[8] as String?,
     );
   }
 
@@ -165,8 +225,10 @@ class DeviceNotification {
         _deepEquals(appName, other.appName) &&
         _deepEquals(postedAt, other.postedAt) &&
         _deepEquals(canReply, other.canReply) &&
+        _deepEquals(messages, other.messages) &&
         _deepEquals(title, other.title) &&
-        _deepEquals(text, other.text);
+        _deepEquals(text, other.text) &&
+        _deepEquals(conversation, other.conversation);
   }
 
   @override
@@ -175,7 +237,7 @@ class DeviceNotification {
 
   @override
   String toString() {
-    return 'DeviceNotification(key: $key, packageName: $packageName, appName: $appName, postedAt: $postedAt, canReply: $canReply, title: $title, text: $text)';
+    return 'DeviceNotification(key: $key, packageName: $packageName, appName: $appName, postedAt: $postedAt, canReply: $canReply, messages: $messages, title: $title, text: $text, conversation: $conversation)';
   }
 }
 
@@ -255,11 +317,14 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    } else if (value is DeviceNotification) {
+    } else if (value is NotificationMessage) {
       buffer.putUint8(129);
       writeValue(buffer, value.encode());
-    } else if (value is NowPlaying) {
+    } else if (value is DeviceNotification) {
       buffer.putUint8(130);
+      writeValue(buffer, value.encode());
+    } else if (value is NowPlaying) {
+      buffer.putUint8(131);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -270,8 +335,10 @@ class _PigeonCodec extends StandardMessageCodec {
   Object? readValueOfType(int type, ReadBuffer buffer) {
     switch (type) {
       case 129:
-        return DeviceNotification.decode(readValue(buffer)!);
+        return NotificationMessage.decode(readValue(buffer)!);
       case 130:
+        return DeviceNotification.decode(readValue(buffer)!);
+      case 131:
         return NowPlaying.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);

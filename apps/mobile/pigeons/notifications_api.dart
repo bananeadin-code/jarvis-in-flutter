@@ -10,6 +10,14 @@ import 'package:pigeon/pigeon.dart';
     ),
   ),
 )
+class NotificationMessage {
+  NotificationMessage({required this.text, required this.time, this.sender});
+
+  String text;
+  int time;
+  String? sender;
+}
+
 class DeviceNotification {
   DeviceNotification({
     required this.key,
@@ -17,8 +25,10 @@ class DeviceNotification {
     required this.appName,
     required this.postedAt,
     required this.canReply,
+    required this.messages,
     this.title,
     this.text,
+    this.conversation,
   });
 
   String key;
@@ -26,8 +36,10 @@ class DeviceNotification {
   String appName;
   int postedAt;
   bool canReply;
+  List<NotificationMessage> messages;
   String? title;
   String? text;
+  String? conversation;
 }
 
 class NowPlaying {

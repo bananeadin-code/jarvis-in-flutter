@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="whatsapp_service_description">Solo actúa dentro de WhatsApp y solo justo después de que Jarvis abre un chat para enviar un mensaje que tú confirmaste: comprueba el contacto y el texto, y pulsa enviar. No lee ni toca nada más.</string>
+</resources>

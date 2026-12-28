@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jarvis_protocol/jarvis_protocol.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../tools/comms_tools.dart';
 import '../tools/notification_tools.dart';
 
 class PendingConfirmation {
@@ -62,12 +63,16 @@ typedef ConfirmationDescriber = Future<String> Function(ConfirmRequest request);
 
 final confirmationDescriberProvider = Provider<ConfirmationDescriber>((ref) {
   final notifications = ref.watch(notificationToolsProvider);
+  final comms = ref.watch(commsToolsProvider);
   return (request) async {
-    if (request.name == 'notifications_reply') {
-      return await notifications.describeReply(request.input) ??
-          request.summary;
-    }
-    return request.summary;
+    final described = switch (request.name) {
+      'notifications_reply' => await notifications.describeReply(request.input),
+      'whatsapp_send' ||
+      'sms_send' ||
+      'call_start' => await comms.describe(request.name, request.input),
+      _ => null,
+    };
+    return described ?? request.summary;
   };
 });
 
@@ -111,6 +116,12 @@ const _yesWords = {
   'mandalo',
   'mandala',
   'respondele',
+  'enviale',
+  'mandale',
+  'llamale',
+  'llamalo',
+  'llamala',
+  'marcale',
 };
 
 const _refusals = {

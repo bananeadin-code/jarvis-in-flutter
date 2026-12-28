@@ -196,6 +196,7 @@ data class DeviceNotification (
   val packageName: String,
   val appName: String,
   val postedAt: Long,
+  val canReply: Boolean,
   val title: String? = null,
   val text: String? = null
 )
@@ -206,9 +207,10 @@ data class DeviceNotification (
       val packageName = pigeonVar_list[1] as String
       val appName = pigeonVar_list[2] as String
       val postedAt = pigeonVar_list[3] as Long
-      val title = pigeonVar_list[4] as String?
-      val text = pigeonVar_list[5] as String?
-      return DeviceNotification(key, packageName, appName, postedAt, title, text)
+      val canReply = pigeonVar_list[4] as Boolean
+      val title = pigeonVar_list[5] as String?
+      val text = pigeonVar_list[6] as String?
+      return DeviceNotification(key, packageName, appName, postedAt, canReply, title, text)
     }
   }
   fun toList(): List<Any?> {
@@ -217,6 +219,7 @@ data class DeviceNotification (
       packageName,
       appName,
       postedAt,
+      canReply,
       title,
       text,
     )
@@ -229,7 +232,7 @@ data class DeviceNotification (
       return true
     }
     val other = other as DeviceNotification
-    return NotificationsApiPigeonUtils.deepEquals(this.key, other.key) && NotificationsApiPigeonUtils.deepEquals(this.packageName, other.packageName) && NotificationsApiPigeonUtils.deepEquals(this.appName, other.appName) && NotificationsApiPigeonUtils.deepEquals(this.postedAt, other.postedAt) && NotificationsApiPigeonUtils.deepEquals(this.title, other.title) && NotificationsApiPigeonUtils.deepEquals(this.text, other.text)
+    return NotificationsApiPigeonUtils.deepEquals(this.key, other.key) && NotificationsApiPigeonUtils.deepEquals(this.packageName, other.packageName) && NotificationsApiPigeonUtils.deepEquals(this.appName, other.appName) && NotificationsApiPigeonUtils.deepEquals(this.postedAt, other.postedAt) && NotificationsApiPigeonUtils.deepEquals(this.canReply, other.canReply) && NotificationsApiPigeonUtils.deepEquals(this.title, other.title) && NotificationsApiPigeonUtils.deepEquals(this.text, other.text)
   }
 
   override fun hashCode(): Int {
@@ -238,12 +241,13 @@ data class DeviceNotification (
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.packageName)
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.appName)
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.postedAt)
+    result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.canReply)
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.title)
     result = 31 * result + NotificationsApiPigeonUtils.deepHash(this.text)
     return result
   }
   override fun toString(): String {
-    return "DeviceNotification(key=$key, packageName=$packageName, appName=$appName, postedAt=$postedAt, title=$title, text=$text)"
+    return "DeviceNotification(key=$key, packageName=$packageName, appName=$appName, postedAt=$postedAt, canReply=$canReply, title=$title, text=$text)"
   }
 }
 
@@ -340,6 +344,7 @@ interface NotificationsHostApi {
   fun openAccessSettings()
   fun active(): List<DeviceNotification>
   fun nowPlaying(): NowPlaying?
+  fun reply(key: String, text: String)
 
   companion object {
     /** The codec used by NotificationsHostApi. */
@@ -402,6 +407,25 @@ interface NotificationsHostApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.nowPlaying())
+            } catch (exception: Throwable) {
+              NotificationsApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.NotificationsHostApi.reply$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val keyArg = args[0] as String
+            val textArg = args[1] as String
+            val wrapped: List<Any?> = try {
+              api.reply(keyArg, textArg)
+              listOf(null)
             } catch (exception: Throwable) {
               NotificationsApiPigeonUtils.wrapError(exception)
             }

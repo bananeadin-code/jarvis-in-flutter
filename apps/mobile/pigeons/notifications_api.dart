@@ -16,6 +16,7 @@ class DeviceNotification {
     required this.packageName,
     required this.appName,
     required this.postedAt,
+    required this.canReply,
     this.title,
     this.text,
   });
@@ -24,6 +25,7 @@ class DeviceNotification {
   String packageName;
   String appName;
   int postedAt;
+  bool canReply;
   String? title;
   String? text;
 }
@@ -55,4 +57,6 @@ abstract class NotificationsHostApi {
   List<DeviceNotification> active();
 
   NowPlaying? nowPlaying();
+
+  void reply(String key, String text);
 }

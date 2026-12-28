@@ -48,6 +48,7 @@ class NotificationTools {
       'notificaciones': [
         for (final notification in matching.take(limit))
           {
+            'id': notification.key,
             'app': notification.appName,
             'titulo': notification.title,
             'texto': _shorten(notification.text),
@@ -56,6 +57,7 @@ class NotificationTools {
                   DateTime.fromMillisecondsSinceEpoch(notification.postedAt),
                 )
                 .inMinutes,
+            'puedeResponder': notification.canReply,
           },
       ],
     };
@@ -78,6 +80,55 @@ class NotificationTools {
       'artista': media.artist,
       'album': media.album,
     };
+  }
+
+  Future<Map<String, Object?>> reply(Map<String, Object?> input) async {
+    final id = input['id'];
+    final text = input['texto'];
+    if (id is! String || id.isEmpty) {
+      throw FormatException('Id de notificación no válido: $id');
+    }
+    if (text is! String || text.trim().isEmpty || text.length > 1000) {
+      throw const FormatException('Texto de respuesta no válido');
+    }
+    if (!await _api.hasAccess()) {
+      return _noAccess;
+    }
+    final target = await _find(id);
+    if (target == null) {
+      return {'enviado': false, 'motivo': 'La notificación ya no existe.'};
+    }
+    if (!target.canReply) {
+      return {
+        'enviado': false,
+        'motivo': 'Esa notificación no admite respuesta.',
+      };
+    }
+    await _api.reply(id, text);
+    return {'enviado': true, 'app': target.appName, 'para': target.title};
+  }
+
+  Future<String?> describeReply(Map<String, Object?> input) async {
+    final id = input['id'];
+    final text = input['texto'];
+    if (id is! String || text is! String) {
+      return null;
+    }
+    final target = await _find(id);
+    if (target == null) {
+      return null;
+    }
+    final to = target.title ?? target.appName;
+    return 'Responder a $to en ${target.appName}: «$text»';
+  }
+
+  Future<DeviceNotification?> _find(String id) async {
+    for (final notification in await _api.active()) {
+      if (notification.key == id) {
+        return notification;
+      }
+    }
+    return null;
   }
 
   String? _shorten(String? text) {

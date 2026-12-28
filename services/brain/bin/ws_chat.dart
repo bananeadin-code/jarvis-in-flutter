@@ -48,6 +48,13 @@ Future<void> main() async {
           stderr.writeln('[$provider]');
           pending = null;
           prompt();
+        case ConfirmRequest(:final confirmId, :final summary):
+          stderr.writeln(
+            '[confirmación no disponible en la terminal: $summary]',
+          );
+          channel.sink.add(
+            ConfirmResponse(confirmId: confirmId, approved: false).encode(),
+          );
         case ToolRequest(:final callId, :final name):
           stderr.writeln('[herramienta $name no disponible en la terminal]');
           channel.sink.add(

@@ -96,6 +96,7 @@ void main() {
     expect(variables, contains('CLAUDE_CODE_OAUTH_TOKEN'));
     expect(variables, contains('CLAUDE_CONFIG_DIR'));
     expect(variables, contains('DISABLE_UPDATES'));
+    expect(variables, contains('MCP_TOOL_TIMEOUT'));
     expect(variables, isNot(contains('ANTHROPIC_API_KEY')));
   });
 

@@ -1,6 +1,8 @@
 package com.bananeadincode.jarvis_in_flutter
 
 import android.app.Notification
+import android.app.RemoteInput
+import android.os.Bundle
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -83,10 +85,32 @@ class NotificationsController(private val context: Context) : NotificationsHostA
             packageName = notification.packageName,
             appName = appName(notification.packageName),
             postedAt = notification.postTime,
+            canReply = replyAction(notification) != null,
             title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             text = text?.toString(),
         )
     }
+
+    override fun reply(key: String, text: String) {
+        val notification = JarvisNotificationListener.instance
+            ?.activeNotifications
+            ?.firstOrNull { it.key == key }
+            ?: throw NotificationsFlutterError("not_found", "La notificación ya no existe.")
+        val action = replyAction(notification)
+            ?: throw NotificationsFlutterError("no_reply", "Esa notificación no admite respuesta.")
+        val inputs = action.remoteInputs.filter { it.allowFreeFormInput }.toTypedArray()
+        val results = Bundle().apply {
+            inputs.forEach { putCharSequence(it.resultKey, text) }
+        }
+        val intent = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        RemoteInput.addResultsToIntent(inputs, intent, results)
+        action.actionIntent.send(context, 0, intent)
+    }
+
+    private fun replyAction(notification: StatusBarNotification): Notification.Action? =
+        notification.notification.actions?.firstOrNull { action ->
+            action.remoteInputs?.any { it.allowFreeFormInput } == true
+        }
 
     private fun appName(packageName: String): String = try {
         val manager = context.packageManager

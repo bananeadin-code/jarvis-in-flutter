@@ -105,6 +105,7 @@ class ClaudeCodeProvider implements ModelProvider {
   });
 
   static const _inheritedVariables = ['PATH', 'HOME', 'LANG', 'TZ'];
+  static const mcpToolTimeoutMs = 180000;
 
   final String model;
   final String effort;
@@ -310,6 +311,7 @@ class ClaudeCodeProvider implements ModelProvider {
       'CLAUDE_CONFIG_DIR': configDirectory,
       'CLAUDE_CODE_OAUTH_TOKEN': _oauthToken,
       'DISABLE_UPDATES': '1',
+      'MCP_TOOL_TIMEOUT': '$mcpToolTimeoutMs',
     };
   }
 }

@@ -1,4 +1,18 @@
+import 'package:jarvis_protocol/jarvis_protocol.dart';
+
 import 'tool_registry.dart';
+
+class TrustContext {
+  const TrustContext({required this.now, this.verifiedAt});
+
+  final DateTime now;
+  final DateTime? verifiedAt;
+
+  bool verifiedWithin(Duration window) {
+    final at = verifiedAt;
+    return at != null && now.difference(at) < window;
+  }
+}
 
 sealed class PolicyDecision {
   const PolicyDecision();
@@ -14,20 +28,40 @@ final class Deny extends PolicyDecision {
   final String reason;
 }
 
-class PolicyEngine {
-  const PolicyEngine();
+final class NeedsApproval extends PolicyDecision {
+  const NeedsApproval(this.level);
 
-  PolicyDecision decide(ToolDefinition? tool) {
+  final ApprovalLevel level;
+}
+
+class PolicyEngine {
+  const PolicyEngine({this.trustWindow = const Duration(minutes: 5)});
+
+  final Duration trustWindow;
+
+  PolicyDecision decide(ToolDefinition? tool, TrustContext trust) {
     if (tool == null) {
       return const Deny('Esa herramienta no existe.');
     }
     return switch (tool.risk) {
       RiskLevel.free => const Allow(),
-      RiskLevel.confirm || RiskLevel.critical => const Deny(
-        'Esta acción necesita la confirmación del usuario, que todavía no '
-        'está disponible.',
+      RiskLevel.confirm => const NeedsApproval(ApprovalLevel.confirm),
+      RiskLevel.critical => NeedsApproval(
+        trust.verifiedWithin(trustWindow)
+            ? ApprovalLevel.confirm
+            : ApprovalLevel.strong,
       ),
       RiskLevel.forbidden => const Deny('Esta acción no está permitida.'),
+    };
+  }
+
+  bool accepts(ApprovalLevel level, ConfirmResponse response) {
+    if (!response.approved) {
+      return false;
+    }
+    return switch (level) {
+      ApprovalLevel.confirm => response.method != null,
+      ApprovalLevel.strong => response.method == ApprovalMethod.biometric,
     };
   }
 }

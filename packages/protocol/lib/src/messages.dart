@@ -46,6 +46,19 @@ Map<String, Object?>? _object(Map<String, Object?> json, String key) {
   return value is Map<String, Object?> ? value : null;
 }
 
+T _enum<T extends Enum>(List<T> values, Object? name, String key) {
+  for (final value in values) {
+    if (value.name == name) {
+      return value;
+    }
+  }
+  throw ProtocolException('Valor inválido en "$key": $name');
+}
+
+enum ApprovalLevel { confirm, strong }
+
+enum ApprovalMethod { button, voice, biometric }
+
 sealed class ClientMessage {
   const ClientMessage();
 
@@ -61,6 +74,13 @@ sealed class ClientMessage {
         callId: _string(json, 'callId'),
         output: _object(json, 'output'),
         error: json['error'] as String?,
+      ),
+      'confirm_response' => ConfirmResponse(
+        confirmId: _string(json, 'confirmId'),
+        approved: json['approved'] == true,
+        method: json['method'] == null
+            ? null
+            : _enum(ApprovalMethod.values, json['method'], 'method'),
       ),
       final type => throw ProtocolException('Tipo desconocido: $type'),
     };
@@ -103,6 +123,26 @@ final class ToolResult extends ClientMessage {
   };
 }
 
+final class ConfirmResponse extends ClientMessage {
+  const ConfirmResponse({
+    required this.confirmId,
+    required this.approved,
+    this.method,
+  });
+
+  final String confirmId;
+  final bool approved;
+  final ApprovalMethod? method;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'confirm_response',
+    'confirmId': confirmId,
+    'approved': approved,
+    'method': ?method?.name,
+  };
+}
+
 final class CancelReply extends ClientMessage {
   const CancelReply({required this.replyTo});
 
@@ -138,6 +178,14 @@ sealed class ServerMessage {
         replyTo: _string(json, 'replyTo'),
         name: _string(json, 'name'),
         input: _object(json, 'input') ?? const {},
+      ),
+      'confirm_request' => ConfirmRequest(
+        confirmId: _string(json, 'confirmId'),
+        replyTo: _string(json, 'replyTo'),
+        name: _string(json, 'name'),
+        input: _object(json, 'input') ?? const {},
+        level: _enum(ApprovalLevel.values, json['level'], 'level'),
+        summary: _string(json, 'summary'),
       ),
       'error' => ServerError(
         replyTo: json['replyTo'] as String?,
@@ -230,6 +278,35 @@ final class ToolRequest extends ServerMessage {
     'replyTo': replyTo,
     'name': name,
     'input': input,
+  };
+}
+
+final class ConfirmRequest extends ServerMessage {
+  const ConfirmRequest({
+    required this.confirmId,
+    required this.replyTo,
+    required this.name,
+    required this.input,
+    required this.level,
+    required this.summary,
+  });
+
+  final String confirmId;
+  final String replyTo;
+  final String name;
+  final Map<String, Object?> input;
+  final ApprovalLevel level;
+  final String summary;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'confirm_request',
+    'confirmId': confirmId,
+    'replyTo': replyTo,
+    'name': name,
+    'input': input,
+    'level': level.name,
+    'summary': summary,
   };
 }
 

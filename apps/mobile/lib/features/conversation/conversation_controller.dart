@@ -5,6 +5,7 @@ import 'package:jarvis_protocol/jarvis_protocol.dart';
 
 import '../tools/device_tools.dart';
 
+import '../confirmation/confirmation.dart';
 import '../pairing/credentials_controller.dart';
 import 'brain_link.dart';
 
@@ -40,11 +41,13 @@ class ConversationState {
     this.status = LinkStatus.connecting,
     this.entries = const [],
     this.pendingId,
+    this.confirmation,
   });
 
   final LinkStatus status;
   final List<ChatEntry> entries;
   final String? pendingId;
+  final PendingConfirmation? confirmation;
 
   bool get canSend => status == LinkStatus.online && pendingId == null;
 
@@ -52,11 +55,13 @@ class ConversationState {
     LinkStatus? status,
     List<ChatEntry>? entries,
     String? Function()? pendingId,
+    PendingConfirmation? Function()? confirmation,
   }) {
     return ConversationState(
       status: status ?? this.status,
       entries: entries ?? this.entries,
       pendingId: pendingId != null ? pendingId() : this.pendingId,
+      confirmation: confirmation != null ? confirmation() : this.confirmation,
     );
   }
 }
@@ -95,6 +100,22 @@ class ConversationController extends Notifier<ConversationState> {
 
   void send(String text) {
     final content = text.trim();
+    final pending = state.confirmation;
+    if (pending != null && content.isNotEmpty) {
+      _counter++;
+      state = state.copyWith(
+        entries: [
+          ...state.entries,
+          ChatEntry(id: 'm$_counter', speaker: Speaker.user, text: content),
+        ],
+      );
+      if (parseAnswer(content) == true) {
+        unawaited(approve(ApprovalMethod.voice));
+      } else {
+        reject();
+      }
+      return;
+    }
     final link = _link;
     if (content.isEmpty || link == null || !state.canSend) {
       return;
@@ -109,6 +130,71 @@ class ConversationController extends Notifier<ConversationState> {
       pendingId: () => id,
     );
     link.send(UserMessage(id: id, text: content));
+  }
+
+  Future<void> approve(ApprovalMethod method) async {
+    final pending = state.confirmation;
+    if (pending == null) {
+      return;
+    }
+    var used = method;
+    if (pending.needsBiometric) {
+      final verified = await ref
+          .read(authenticatorProvider)
+          .authenticate('Confirma con tu huella: ${pending.text}');
+      if (state.confirmation?.confirmId != pending.confirmId) {
+        return;
+      }
+      if (!verified) {
+        _resolve(pending, approved: false);
+        return;
+      }
+      used = ApprovalMethod.biometric;
+    }
+    _resolve(pending, approved: true, method: used);
+  }
+
+  void reject() {
+    final pending = state.confirmation;
+    if (pending != null) {
+      _resolve(pending, approved: false);
+    }
+  }
+
+  void _resolve(
+    PendingConfirmation pending, {
+    required bool approved,
+    ApprovalMethod? method,
+  }) {
+    state = state.copyWith(confirmation: () => null);
+    _link?.send(
+      ConfirmResponse(
+        confirmId: pending.confirmId,
+        approved: approved,
+        method: method,
+      ),
+    );
+    if (!approved) {
+      _notice('Acción cancelada.');
+    }
+  }
+
+  Future<void> _askConfirmation(ConfirmRequest request) async {
+    final text = await ref.read(confirmationDescriberProvider)(request);
+    if (state.pendingId != request.replyTo) {
+      _link?.send(
+        ConfirmResponse(confirmId: request.confirmId, approved: false),
+      );
+      return;
+    }
+    state = state.copyWith(
+      confirmation: () => PendingConfirmation(
+        confirmId: request.confirmId,
+        replyTo: request.replyTo,
+        level: request.level,
+        text: text,
+      ),
+    );
   }
 
   void cancel() {
@@ -136,6 +222,7 @@ class ConversationController extends Notifier<ConversationState> {
           status: LinkStatus.offline,
           entries: _finishStreaming(state.entries),
           pendingId: () => null,
+          confirmation: () => null,
         );
         if (hadPending) {
           _notice('Se perdió la conexión a mitad de la respuesta.');
@@ -151,6 +238,8 @@ class ConversationController extends Notifier<ConversationState> {
     switch (message) {
       case ToolRequest():
         unawaited(_runTool(message));
+      case ConfirmRequest():
+        unawaited(_askConfirmation(message));
       case SessionReady():
         break;
       case AssistantDelta(:final replyTo, :final text):
@@ -182,11 +271,16 @@ class ConversationController extends Notifier<ConversationState> {
         } else {
           entries[index] = done;
         }
-        state = state.copyWith(entries: entries, pendingId: () => null);
+        state = state.copyWith(
+          entries: entries,
+          pendingId: () => null,
+          confirmation: () => null,
+        );
       case ServerError(:final code):
         state = state.copyWith(
           entries: _finishStreaming(state.entries),
           pendingId: () => null,
+          confirmation: () => null,
         );
         if (code != ErrorCodes.cancelled) {
           _notice(describeError(code));

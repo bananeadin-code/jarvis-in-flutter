@@ -18,19 +18,26 @@ Future<void> main() async {
     await toolServer.start();
   }
   final provider = buildModelProvider(config, toolServer: toolServer);
+  final profile = File(config.profileFile);
+  final hasProfile = profile.existsSync();
+  final system = buildSystemPrompt(
+    profile: hasProfile ? profile.readAsStringSync() : null,
+  );
   final server = await io.serve(
     buildApp(
       registry: registry,
       adminToken: config.adminToken,
       provider: provider,
       tools: tools,
+      system: system,
     ),
     InternetAddress.anyIPv4,
     config.port,
   );
   stdout.writeln(
     'Brain escuchando en el puerto ${server.port} '
-    '(${config.environment}, modelo vía ${provider.name})',
+    '(${config.environment}, modelo vía ${provider.name}, '
+    'perfil ${hasProfile ? 'cargado' : 'sin cargar'})',
   );
   final shutdown = Completer<void>();
   for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm]) {

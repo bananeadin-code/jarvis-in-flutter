@@ -10,14 +10,25 @@ class PendingConfirmation {
     required this.replyTo,
     required this.level,
     required this.text,
+    this.attempt = 0,
   });
 
   final String confirmId;
   final String replyTo;
   final ApprovalLevel level;
   final String text;
+  final int attempt;
 
   bool get needsBiometric => level == ApprovalLevel.strong;
+  String get key => '$confirmId#$attempt';
+
+  PendingConfirmation retry() => PendingConfirmation(
+    confirmId: confirmId,
+    replyTo: replyTo,
+    level: level,
+    text: text,
+    attempt: attempt + 1,
+  );
 }
 
 abstract interface class Authenticator {
@@ -60,35 +71,71 @@ final confirmationDescriberProvider = Provider<ConfirmationDescriber>((ref) {
   };
 });
 
-const _yes = {
+const _phrases = {
+  'claro que si': 'claro',
+  'de acuerdo': 'acuerdo',
+  'por favor': '',
+};
+
+const _fillers = {
+  'porfa',
+  'porfavor',
+  'gracias',
+  'jarvis',
+  'yarvis',
+  'yarbis',
+  'oye',
+  'pues',
+  'entonces',
+  'ya',
+};
+
+const _yesWords = {
   'si',
-  'si confirmo',
   'confirmo',
   'confirmar',
-  'si envialo',
-  'envialo',
-  'si hazlo',
-  'hazlo',
+  'confirmado',
   'adelante',
   'dale',
   'claro',
-  'claro que si',
+  'ok',
+  'okay',
+  'vale',
+  'acuerdo',
+  'correcto',
+  'afirmativo',
+  'perfecto',
+  'hazlo',
+  'envialo',
+  'enviala',
+  'mandalo',
+  'mandala',
+  'respondele',
 };
 
-const _no = {
+const _refusals = {
   'no',
-  'no gracias',
-  'mejor no',
+  'nel',
   'cancela',
   'cancelar',
-  'no lo envies',
-  'no lo hagas',
+  'cancelalo',
   'detente',
+  'alto',
+  'espera',
+};
+
+const _refusalCompanions = {
+  'mejor',
+  'lo',
+  'envies',
+  'mandes',
+  'hagas',
+  'respondas',
 };
 
 bool? parseAnswer(String text) {
   const accents = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u'};
-  final normalized = text
+  var normalized = text
       .toLowerCase()
       .split('')
       .map((char) => accents[char] ?? char)
@@ -96,10 +143,23 @@ bool? parseAnswer(String text) {
       .replaceAll(RegExp('[^a-zñ ]'), ' ')
       .replaceAll(RegExp(' +'), ' ')
       .trim();
-  if (_yes.contains(normalized)) {
+  for (final MapEntry(:key, :value) in _phrases.entries) {
+    normalized = normalized.replaceAll(key, value);
+  }
+  final words = [
+    for (final word in normalized.split(' '))
+      if (word.isNotEmpty && !_fillers.contains(word)) word,
+  ];
+  if (words.isEmpty) {
+    return null;
+  }
+  if (words.every(_yesWords.contains)) {
     return true;
   }
-  if (_no.contains(normalized)) {
+  if (words.any(_refusals.contains) &&
+      words.every(
+        (word) => _refusals.contains(word) || _refusalCompanions.contains(word),
+      )) {
     return false;
   }
   return null;

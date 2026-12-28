@@ -54,7 +54,7 @@ class VoiceController extends Notifier<VoiceState> {
   var _spokenLength = 0;
   var _speaking = false;
   var _generation = 0;
-  String? _askedConfirmId;
+  String? _askedConfirmation;
   var _listenAfterSpeaking = false;
 
   @override
@@ -234,8 +234,8 @@ class VoiceController extends Notifier<VoiceState> {
       }
     }
     final confirmation = conversation.confirmation;
-    if (confirmation != null && confirmation.confirmId != _askedConfirmId) {
-      _askedConfirmId = confirmation.confirmId;
+    if (confirmation != null && confirmation.key != _askedConfirmation) {
+      _askedConfirmation = confirmation.key;
       if (state.speakReplies) {
         _listenAfterSpeaking = true;
         _enqueue([..._sentences.flush(), _question(confirmation)]);
@@ -285,6 +285,9 @@ class VoiceController extends Notifier<VoiceState> {
     final question = confirmation.needsBiometric
         ? 'Para hacerlo necesito tu huella. ¿Lo confirmas?'
         : '¿Lo confirmas?';
+    if (confirmation.attempt > 0) {
+      return 'No te entendí. ${confirmation.text}. ¿Lo confirmo, sí o no?';
+    }
     return '${confirmation.text}. $question';
   }
 

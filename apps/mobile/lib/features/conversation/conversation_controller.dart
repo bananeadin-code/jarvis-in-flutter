@@ -109,10 +109,13 @@ class ConversationController extends Notifier<ConversationState> {
           ChatEntry(id: 'm$_counter', speaker: Speaker.user, text: content),
         ],
       );
-      if (parseAnswer(content) == true) {
-        unawaited(approve(ApprovalMethod.voice));
-      } else {
-        reject();
+      switch (parseAnswer(content)) {
+        case true:
+          unawaited(approve(ApprovalMethod.voice));
+        case null when pending.attempt == 0:
+          state = state.copyWith(confirmation: pending.retry);
+        case _:
+          reject();
       }
       return;
     }

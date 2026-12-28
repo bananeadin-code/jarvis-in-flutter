@@ -228,14 +228,37 @@ void main() {
     expect(response.method, ApprovalMethod.voice);
   });
 
-  test('cualquier otra respuesta cancela', () async {
+  test('si no entiende la respuesta pregunta una vez más', () async {
     await askConfirmation();
 
     controller().send('mmm, cambia el texto');
 
+    expect(link.sent.whereType<ConfirmResponse>(), isEmpty);
+    expect(state().confirmation?.attempt, 1);
+
+    controller().send('sí, adelante');
+    await pumpEventQueue();
+
+    expect((link.sent.last as ConfirmResponse).approved, isTrue);
+  });
+
+  test('a la segunda respuesta dudosa cancela', () async {
+    await askConfirmation();
+
+    controller().send('mmm');
+    controller().send('sí pero cambia el texto');
+
     final response = link.sent.last as ConfirmResponse;
     expect(response.approved, isFalse);
     expect(state().entries.last.text, 'Acción cancelada.');
+  });
+
+  test('un no claro cancela a la primera', () async {
+    await askConfirmation();
+
+    controller().send('no, gracias');
+
+    expect((link.sent.last as ConfirmResponse).approved, isFalse);
   });
 
   test('lo crítico pide la huella aunque digas que sí', () async {

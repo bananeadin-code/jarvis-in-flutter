@@ -23,6 +23,17 @@ class _Reply {
   var cancelled = false;
 }
 
+class _PhoneBridge implements ServerToolContext {
+  _PhoneBridge(this._session, this._reply);
+
+  final ConversationSession _session;
+  final _Reply _reply;
+
+  @override
+  Future<Map<String, Object?>> phone(String name, Map<String, Object?> input) =>
+      _session._callPhone(_reply, name, input);
+}
+
 class ConversationSession {
   ConversationSession({
     required this.provider,
@@ -38,7 +49,7 @@ class ConversationSession {
     this.maxToolCalls = 10,
     this.toolTimeout = const Duration(seconds: 15),
     this.confirmTimeout = const Duration(seconds: 90),
-    this.serverToolTimeout = const Duration(seconds: 20),
+    this.serverToolTimeout = const Duration(seconds: 30),
     DateTime Function()? clock,
     StringSink? log,
   }) : tools = tools ?? ToolRegistry(const []),
@@ -284,9 +295,16 @@ class ConversationSession {
     }
     final local = serverTools[name];
     if (local != null) {
-      return _runLocal(name, local, input);
+      return _runLocal(reply, name, local, input);
     }
+    return _requestPhone(reply, name, input);
+  }
 
+  Future<ToolOutcome> _requestPhone(
+    _Reply reply,
+    String name,
+    Map<String, Object?> input,
+  ) async {
     final requestId = generateId();
     final pending = Completer<ToolResult>();
     _pendingTools[requestId] = pending;
@@ -316,13 +334,46 @@ class ConversationSession {
     }
   }
 
+  Future<Map<String, Object?>> _callPhone(
+    _Reply reply,
+    String name,
+    Map<String, Object?> input,
+  ) async {
+    if (reply.cancelled) {
+      throw const ServerToolException('Respuesta cancelada.');
+    }
+    reply.toolCalls++;
+    final decision =
+        serverTools.containsKey(name) || reply.toolCalls > maxToolCalls
+        ? const Deny('No permitido.')
+        : policy.decide(
+            tools[name],
+            TrustContext(now: _clock(), verifiedAt: _verifiedAt),
+            input,
+          );
+    _logEvent('tool_call', '$name: ${decision.runtimeType} desde el Brain');
+    if (decision is! Allow) {
+      throw ServerToolException('El Brain no puede usar $name por su cuenta.');
+    }
+    final outcome = await _requestPhone(reply, name, input);
+    if (outcome.isError) {
+      throw ServerToolException(outcome.content);
+    }
+    final decoded = jsonDecode(outcome.content);
+    return decoded is Map<String, Object?> ? decoded : const {};
+  }
+
   Future<ToolOutcome> _runLocal(
+    _Reply reply,
     String name,
     ServerToolHandler handler,
     Map<String, Object?> input,
   ) async {
     try {
-      final output = await handler(input).timeout(serverToolTimeout);
+      final output = await handler(
+        input,
+        _PhoneBridge(this, reply),
+      ).timeout(serverToolTimeout);
       return ToolOutcome(jsonEncode(output));
     } on TimeoutException {
       return const ToolOutcome(

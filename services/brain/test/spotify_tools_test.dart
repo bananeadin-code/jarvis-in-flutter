@@ -97,6 +97,23 @@ class FakeSpotify {
   );
 }
 
+class FakeContext implements ServerToolContext {
+  FakeContext(this.onPhone);
+
+  final Map<String, Object?> Function(String name, Map<String, Object?> input)
+  onPhone;
+  final calls = <String>[];
+
+  @override
+  Future<Map<String, Object?>> phone(
+    String name,
+    Map<String, Object?> input,
+  ) async {
+    calls.add('$name $input');
+    return onPhone(name, input);
+  }
+}
+
 void main() {
   late Directory home;
   late FakeSpotify spotify;
@@ -229,18 +246,41 @@ void main() {
     expect(result['aviso'], contains('No le digas'));
   });
 
-  test('sin dispositivos pide abrir Spotify y no reproduce nada', () async {
+  test('sin dispositivos abre Spotify en el teléfono y espera', () async {
+    final phoneDevices = spotify.devices;
     spotify.devices = [];
+    final context = FakeContext((name, input) {
+      spotify.devices = phoneDevices;
+      return {'abierta': true, 'app': 'Spotify'};
+    });
+
+    final result = await tools.play({
+      'tipo': 'playlist',
+      'busqueda': 'gym',
+    }, context);
+
+    expect(context.calls, ['app_open {nombre: Spotify}']);
+    expect(result['sonando'], isTrue);
+    expect(result['dispositivo'], 'Galaxy A53');
+  });
+
+  test('si Spotify nunca aparece lo explica y no reproduce nada', () async {
+    spotify.devices = [];
+    final context = FakeContext((name, input) => {'abierta': true});
 
     await expectLater(
-      tools.play({'tipo': 'playlist', 'busqueda': 'gym'}),
+      tools.play({'tipo': 'playlist', 'busqueda': 'gym'}, context),
       throwsA(
         isA<SpotifyException>().having(
           (error) => error.message,
           'message',
-          contains('app_open'),
+          contains('No uses media_play_search'),
         ),
       ),
+    );
+    expect(
+      spotify.calls.where((call) => call == 'GET /me/player/devices'),
+      hasLength(11),
     );
     expect(
       spotify.calls.where((call) => call.startsWith('PUT /me/player/play')),

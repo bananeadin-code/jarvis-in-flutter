@@ -95,8 +95,9 @@ class SpotifyClient {
         (status == 404 && path.startsWith('/me/player'))) {
       return const SpotifyException(
         'no_device',
-        'Spotify no tiene un dispositivo activo. Abre Spotify en el teléfono '
-            'con app_open y vuelve a intentarlo.',
+        'Spotify no tiene un dispositivo activo. Vuelve a intentarlo con '
+            'spotify_play, que abre Spotify en el teléfono; no uses '
+            'media_play_search.',
       );
     }
     if (reason == 'PREMIUM_REQUIRED') {

@@ -201,7 +201,18 @@ void main() {
     expect(output.spoken.last, 'Enviar «llego en 10». ¿Lo confirmas?');
     expect(voice().phase, VoicePhase.listening);
 
-    input.hear('sí', isFinal: true);
+    input.hear('eh', isFinal: true);
+    await controller().toggleListening();
+    await pumpEventQueue();
+
+    expect(
+      output.spoken.last,
+      'No te entendí. Enviar «llego en 10». ¿Lo confirmo, sí o no?',
+    );
+    expect(voice().phase, VoicePhase.listening);
+    expect(link.sent.whereType<ConfirmResponse>(), isEmpty);
+
+    input.hear('sí, adelante', isFinal: true);
     await controller().toggleListening();
 
     final response = link.sent.last as ConfirmResponse;

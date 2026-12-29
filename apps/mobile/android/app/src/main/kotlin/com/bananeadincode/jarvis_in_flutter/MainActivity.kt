@@ -7,6 +7,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterFragmentActivity() {
     private val launcher by lazy { LauncherController(this) }
+    private val wake by lazy { WakeController(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -17,6 +18,11 @@ class MainActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         launcher.handle(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        wake.resumeIfEnabled()
     }
 
     override fun onStop() {
@@ -59,5 +65,6 @@ class MainActivity : FlutterFragmentActivity() {
             ),
         )
         LauncherHostApi.setUp(flutterEngine.dartExecutor.binaryMessenger, launcher)
+        WakeHostApi.setUp(flutterEngine.dartExecutor.binaryMessenger, wake)
     }
 }

@@ -43,8 +43,9 @@ void main() {
         'reminder_cancel',
         'calendar_events',
         'calendar_add',
+        'wake_word',
       ]);
-      expect(deviceTools.mcpTools, hasLength(35));
+      expect(deviceTools.mcpTools, hasLength(36));
     },
   );
 
@@ -214,6 +215,7 @@ void main() {
       'reminder_cancel',
       'calendar_events',
       'calendar_add',
+      'wake_word',
     ]) {
       expect(
         engine.decide(deviceTools[name], trust, const {}),

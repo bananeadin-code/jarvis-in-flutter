@@ -786,4 +786,24 @@ final deviceTools = ToolRegistry(const [
       'additionalProperties': false,
     },
   ),
+  ToolDefinition(
+    name: 'wake_word',
+    description:
+        'Activa, desactiva o consulta la palabra de activación del teléfono: '
+        'mientras está activa, el teléfono escucha y abre Jarvis al oírla, '
+        'incluso con la pantalla apagada, con una notificación fija. Gasta '
+        'algo de batería. La respuesta dice cuál es la palabra.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'accion': {
+          'type': 'string',
+          'enum': ['activar', 'desactivar', 'estado'],
+        },
+      },
+      'required': ['accion'],
+      'additionalProperties': false,
+    },
+  ),
 ]);

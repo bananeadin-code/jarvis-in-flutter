@@ -20,10 +20,15 @@ Future<void> main() async {
         )
       : null;
   final spotifyClient = spotifyAuth == null ? null : SpotifyClient(spotifyAuth);
-  final serverTools = spotifyClient == null
-      ? const <ServerTool>[]
-      : SpotifyTools(spotifyClient).tools;
-  final tools = ToolRegistry([
+  late final ToolRegistry tools;
+  final serverTools = [
+    if (spotifyClient != null) ...SpotifyTools(spotifyClient).tools,
+    ...RoutineTools(
+      RoutineStore(File(config.routinesFile)),
+      knows: (name) => tools[name] != null,
+    ).tools,
+  ];
+  tools = ToolRegistry([
     ...deviceTools.all,
     for (final tool in serverTools) tool.definition,
   ]);

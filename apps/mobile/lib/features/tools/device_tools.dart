@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'assist_tools.dart';
 import 'comms_tools.dart';
 import 'media_tools.dart';
 import 'notification_tools.dart';
@@ -25,6 +26,7 @@ final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
   final system = ref.watch(systemToolsProvider);
   final phone = ref.watch(phoneToolsProvider);
   final comms = ref.watch(commsToolsProvider);
+  final assist = ref.watch(assistToolsProvider);
   return {
     'device_time': deviceTime,
     'media_control': media.control,
@@ -55,5 +57,11 @@ final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
     'volume_set': phone.volume,
     'bluetooth_devices': system.bluetoothDevices,
     'bluetooth_connect': system.bluetoothConnect,
+    'driving_mode': assist.driving,
+    'reminder_set': assist.addReminder,
+    'reminder_list': assist.reminders,
+    'reminder_cancel': assist.cancelReminder,
+    'calendar_events': assist.events,
+    'calendar_add': assist.addEvent,
   };
 });

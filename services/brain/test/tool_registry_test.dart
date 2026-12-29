@@ -37,8 +37,14 @@ void main() {
         'volume_set',
         'bluetooth_devices',
         'bluetooth_connect',
+        'driving_mode',
+        'reminder_set',
+        'reminder_list',
+        'reminder_cancel',
+        'calendar_events',
+        'calendar_add',
       ]);
-      expect(deviceTools.mcpTools, hasLength(29));
+      expect(deviceTools.mcpTools, hasLength(35));
     },
   );
 
@@ -188,6 +194,26 @@ void main() {
       'volume_set',
       'bluetooth_devices',
       'bluetooth_connect',
+    ]) {
+      expect(
+        engine.decide(deviceTools[name], trust, const {}),
+        isA<Allow>(),
+        reason: name,
+      );
+    }
+  });
+
+  test('el modo manejo, los recordatorios y el calendario son libres', () {
+    const engine = PolicyEngine();
+    final trust = TrustContext(now: DateTime(2026, 12, 29));
+
+    for (final name in [
+      'driving_mode',
+      'reminder_set',
+      'reminder_list',
+      'reminder_cancel',
+      'calendar_events',
+      'calendar_add',
     ]) {
       expect(
         engine.decide(deviceTools[name], trust, const {}),

@@ -14,6 +14,8 @@ export 'src/spotify/spotify_auth.dart'
     show SpotifyAuth, SpotifyAuthException, SpotifyNotLinked, SpotifyTokens;
 export 'src/spotify/spotify_client.dart' show SpotifyClient, SpotifyException;
 export 'src/spotify/spotify_tools.dart' show SpotifyTools;
+export 'src/routines/routine_tools.dart'
+    show Routine, RoutineStep, RoutineStore, RoutineTools;
 export 'src/auth/device_registry.dart'
     show Device, DeviceRegistry, PairingResult;
 export 'src/config.dart' show Config;

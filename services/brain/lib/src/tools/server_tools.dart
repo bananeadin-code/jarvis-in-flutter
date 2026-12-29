@@ -1,7 +1,11 @@
 import 'tool_registry.dart';
 
+const routinePrefix = 'routine_';
+
 abstract interface class ServerToolContext {
-  Future<Map<String, Object?>> phone(String name, Map<String, Object?> input);
+  bool needsApproval(String name, Map<String, Object?> input);
+
+  Future<Map<String, Object?>> call(String name, Map<String, Object?> input);
 }
 
 typedef ServerToolHandler = Future<Map<String, Object?>> Function(

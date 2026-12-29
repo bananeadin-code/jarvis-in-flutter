@@ -26,6 +26,10 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CommsController(applicationContext, this),
         )
+        AssistHostApi.setUp(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AssistController(applicationContext),
+        )
         SpeechHostApi.setUp(
             flutterEngine.dartExecutor.binaryMessenger,
             SpeechController(

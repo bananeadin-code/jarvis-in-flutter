@@ -477,7 +477,7 @@ class SpotifyTools {
       return available;
     }
     try {
-      final opened = await context.phone('app_open', {'nombre': 'Spotify'});
+      final opened = await context.call('app_open', {'nombre': 'Spotify'});
       if (opened['abierta'] != true) {
         return available;
       }

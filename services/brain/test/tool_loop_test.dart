@@ -181,7 +181,7 @@ void main() {
   test('corta las herramientas al pasar el límite por respuesta', () async {
     final outcomes = <ToolOutcome>[];
     provider = ScriptedProvider(
-      (request) => internalLoop(request, outcomes, calls: 11),
+      (request) => internalLoop(request, outcomes, calls: 21),
     );
     start(deviceTools, timeout: const Duration(milliseconds: 5));
 
@@ -189,7 +189,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await pumpEventQueue();
 
-    expect(sent.whereType<ToolRequest>(), hasLength(10));
+    expect(sent.whereType<ToolRequest>(), hasLength(20));
     expect(outcomes.last.content, contains('límite'));
     await frames.close();
   });
@@ -257,7 +257,7 @@ void main() {
 
     test('pueden pedirle al teléfono una acción libre', () async {
       await start((input, context) async {
-        final opened = await context.phone('app_open', {'nombre': 'Spotify'});
+        final opened = await context.call('app_open', {'nombre': 'Spotify'});
         return {'abierta': opened['abierta']};
       });
 
@@ -276,7 +276,7 @@ void main() {
       'nunca pueden usar por su cuenta una acción con confirmación',
       () async {
         await start((input, context) async {
-          await context.phone('whatsapp_send', {
+          await context.call('whatsapp_send', {
             'contacto': 'Ana',
             'texto': 'Hola',
           });
@@ -288,6 +288,61 @@ void main() {
         final block = await finish();
         expect(block['is_error'], isTrue);
         expect(block['content'], contains('whatsapp_send'));
+      },
+    );
+
+    test(
+      'pueden usar otra herramienta del Brain y saber qué se confirma',
+      () async {
+        final calls = <String>[];
+        final local = StreamController<Object?>();
+        final localSent = <ServerMessage>[];
+        final localProvider = ScriptedProvider((request) {
+          if (request.messages.length == 1) {
+            return Stream.value(TurnCompleted(toolTurn('spotify_status')));
+          }
+          return answer('Listo, señor.');
+        });
+        const other = ToolDefinition(
+          name: 'spotify_like',
+          description: 'Me gusta.',
+          risk: RiskLevel.free,
+        );
+        final session = ConversationSession(
+          provider: localProvider,
+          system: 'sistema',
+          deviceName: 'Galaxy A53',
+          send: (String frame) => localSent.add(ServerMessage.decode(frame)),
+          tools: ToolRegistry([...deviceTools.all, status, other]),
+          serverTools: {
+            'spotify_status': (input, context) async {
+              final liked = await context.call('spotify_like', const {});
+              return {
+                'liked': liked['ok'],
+                'confirma': context.needsApproval('sms_send', const {}),
+                'libre': context.needsApproval('flashlight_set', const {}),
+              };
+            },
+            'spotify_like': (input, context) async {
+              calls.add('like');
+              return {'ok': true};
+            },
+          },
+          log: StringBuffer(),
+        );
+        unawaited(session.run(local.stream));
+        local.add(const UserMessage(id: 'm1', text: 'Guárdala').encode());
+        await pumpEventQueue();
+
+        expect(calls, ['like']);
+        expect(localSent.whereType<ToolRequest>(), isEmpty);
+        final block = toolBlock(localProvider.requests.last);
+        expect(jsonDecode(block['content']! as String), {
+          'liked': true,
+          'confirma': true,
+          'libre': false,
+        });
+        await local.close();
       },
     );
   });

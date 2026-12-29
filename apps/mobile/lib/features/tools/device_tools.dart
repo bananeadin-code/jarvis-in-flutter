@@ -51,5 +51,9 @@ final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
     'call_answer': comms.answerCall,
     'call_end': comms.endCall,
     'location_get': comms.location,
+    'system_toggle': system.toggle,
+    'volume_set': phone.volume,
+    'bluetooth_devices': system.bluetoothDevices,
+    'bluetooth_connect': system.bluetoothConnect,
   };
 });

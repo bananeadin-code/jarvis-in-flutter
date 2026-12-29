@@ -83,6 +83,23 @@ String _smsSummary(Map<String, Object?> input) =>
 String _callSummary(Map<String, Object?> input) =>
     'Llamar a ${input['contacto']}';
 
+const _toggleNames = {
+  'modo_avion': 'el modo avión',
+  'ubicacion': 'la ubicación',
+  'ahorro_bateria': 'el ahorro de batería',
+  'modo_oscuro': 'el modo oscuro',
+};
+
+RiskLevel _toggleRisk(Map<String, Object?> input) =>
+    input['opcion'] == 'modo_avion' && input['encender'] == true
+    ? RiskLevel.confirm
+    : RiskLevel.free;
+
+String _toggleSummary(Map<String, Object?> input) {
+  final action = input['encender'] == true ? 'Activar' : 'Desactivar';
+  return '$action ${_toggleNames[input['opcion']] ?? 'el ajuste'}';
+}
+
 const _contactSchema = {
   'type': 'string',
   'maxLength': 100,
@@ -570,5 +587,87 @@ final deviceTools = ToolRegistry(const [
         'de Google Maps. Para compartirla con alguien, manda ese enlace con '
         'whatsapp_send o sms_send.',
     risk: RiskLevel.free,
+  ),
+  ToolDefinition(
+    name: 'system_toggle',
+    description:
+        'Activa o desactiva ajustes del sistema del teléfono del usuario: '
+        'modo avión, ubicación, ahorro de batería y modo oscuro. Activar el '
+        'modo avión deja a Jarvis sin conexión, así que el teléfono pide '
+        'confirmación y lo aplica unos segundos después de tu respuesta; '
+        'avísale al usuario que tendrá que quitarlo él.',
+    risk: RiskLevel.free,
+    riskFor: _toggleRisk,
+    summarize: _toggleSummary,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'opcion': {
+          'type': 'string',
+          'enum': ['modo_avion', 'ubicacion', 'ahorro_bateria', 'modo_oscuro'],
+        },
+        'encender': {
+          'type': 'boolean',
+          'description': 'true para activar, false para desactivar.',
+        },
+      },
+      'required': ['opcion', 'encender'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'volume_set',
+    description:
+        'Consulta o cambia el volumen del timbre, las alarmas, las '
+        'notificaciones o las llamadas del teléfono del usuario. Sin '
+        'porcentaje solo devuelve el actual. Para la música usa '
+        'media_volume; para silenciar el teléfono, ringer_set.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'tipo': {
+          'type': 'string',
+          'enum': ['timbre', 'alarma', 'notificaciones', 'llamada'],
+        },
+        'porcentaje': {'type': 'integer', 'minimum': 0, 'maximum': 100},
+      },
+      'required': ['tipo'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'bluetooth_devices',
+    description:
+        'Lista los dispositivos Bluetooth emparejados con el teléfono del '
+        'usuario, como audífonos, el coche o bocinas, y cuáles están '
+        'conectados.',
+    risk: RiskLevel.free,
+  ),
+  ToolDefinition(
+    name: 'bluetooth_connect',
+    description:
+        'Conecta o desconecta por su nombre un dispositivo Bluetooth que ya '
+        'está emparejado con el teléfono, por ejemplo «conéctate a mis '
+        'audífonos». No empareja dispositivos nuevos. El Bluetooth tiene que '
+        'estar encendido; si no lo está, enciéndelo antes con '
+        'connectivity_set.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'dispositivo': {
+          'type': 'string',
+          'maxLength': 80,
+          'description': 'El nombre del dispositivo, completo o en parte.',
+        },
+        'conectar': {
+          'type': 'boolean',
+          'description': 'true para conectar, false para desconectar.',
+        },
+      },
+      'required': ['dispositivo', 'conectar'],
+      'additionalProperties': false,
+    },
   ),
 ]);

@@ -61,6 +61,12 @@ class PhoneTools {
     MediaFocus.song,
   };
   static const _maxArtist = 100;
+  static const _streams = {
+    'timbre': AudioStream.ring,
+    'alarma': AudioStream.alarm,
+    'notificaciones': AudioStream.notification,
+    'llamada': AudioStream.call,
+  };
   static const _travelModes = {'auto': 'd', 'caminando': 'w', 'bicicleta': 'b'};
   static const _noPolicy = {
     'acceso': false,
@@ -119,6 +125,41 @@ class PhoneTools {
       'bluetooth': state.bluetooth,
       'redActiva': _networks[state.network],
       'audioConectado': state.audioOutputs,
+      'segundoPlano': state.background,
+    };
+  }
+
+  Future<Map<String, Object?>> volume(Map<String, Object?> input) async {
+    final type = input['tipo'];
+    final stream = _streams[type];
+    if (stream == null) {
+      throw FormatException('Tipo de volumen no válido: $type');
+    }
+    final percent = input['porcentaje'];
+    if (percent != null && (percent is! int || percent < 0 || percent > 100)) {
+      throw FormatException('Porcentaje de volumen no válido: $percent');
+    }
+    var current = await _device.streamVolume(stream);
+    if (percent is int) {
+      try {
+        current = await _device.setStreamVolume(
+          stream,
+          (current.max * percent / 100).round(),
+        );
+      } on PlatformException catch (error) {
+        if (error.code == 'no_policy') {
+          return _noPolicy;
+        }
+        rethrow;
+      }
+    }
+    return {
+      'tipo': type,
+      'porcentaje': current.max == 0
+          ? 0
+          : (current.level * 100 / current.max).round(),
+      'nivel': current.level,
+      'maximo': current.max,
     };
   }
 

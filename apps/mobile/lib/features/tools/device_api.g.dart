@@ -105,6 +105,50 @@ enum ActiveNetwork { none, wifi, mobile, other }
 
 enum MediaFocus { any, playlist, artist, album, song }
 
+enum AudioStream { ring, alarm, notification, call }
+
+class StreamVolume {
+  StreamVolume({required this.level, required this.max});
+
+  int level;
+
+  int max;
+
+  List<Object?> _toList() {
+    return <Object?>[level, max];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static StreamVolume decode(Object result) {
+    result as List<Object?>;
+    return StreamVolume(level: result[0]! as int, max: result[1]! as int);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! StreamVolume || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(level, other.level) && _deepEquals(max, other.max);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'StreamVolume(level: $level, max: $max)';
+  }
+}
+
 class DeviceStatus {
   DeviceStatus({
     required this.battery,
@@ -120,6 +164,7 @@ class DeviceStatus {
     required this.bluetooth,
     required this.network,
     required this.audioOutputs,
+    required this.background,
   });
 
   int battery;
@@ -148,6 +193,8 @@ class DeviceStatus {
 
   List<String> audioOutputs;
 
+  bool background;
+
   List<Object?> _toList() {
     return <Object?>[
       battery,
@@ -163,6 +210,7 @@ class DeviceStatus {
       bluetooth,
       network,
       audioOutputs,
+      background,
     ];
   }
 
@@ -186,6 +234,7 @@ class DeviceStatus {
       bluetooth: result[10]! as bool,
       network: result[11]! as ActiveNetwork,
       audioOutputs: (result[12]! as List<Object?>).cast<String>(),
+      background: result[13]! as bool,
     );
   }
 
@@ -210,7 +259,8 @@ class DeviceStatus {
         _deepEquals(wifi, other.wifi) &&
         _deepEquals(bluetooth, other.bluetooth) &&
         _deepEquals(network, other.network) &&
-        _deepEquals(audioOutputs, other.audioOutputs);
+        _deepEquals(audioOutputs, other.audioOutputs) &&
+        _deepEquals(background, other.background);
   }
 
   @override
@@ -219,7 +269,7 @@ class DeviceStatus {
 
   @override
   String toString() {
-    return 'DeviceStatus(battery: $battery, charging: $charging, torch: $torch, ringer: $ringer, dnd: $dnd, policyAccess: $policyAccess, brightness: $brightness, brightnessMax: $brightnessMax, autoBrightness: $autoBrightness, wifi: $wifi, bluetooth: $bluetooth, network: $network, audioOutputs: $audioOutputs)';
+    return 'DeviceStatus(battery: $battery, charging: $charging, torch: $torch, ringer: $ringer, dnd: $dnd, policyAccess: $policyAccess, brightness: $brightness, brightnessMax: $brightnessMax, autoBrightness: $autoBrightness, wifi: $wifi, bluetooth: $bluetooth, network: $network, audioOutputs: $audioOutputs, background: $background)';
   }
 }
 
@@ -288,11 +338,17 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is MediaFocus) {
       buffer.putUint8(132);
       writeValue(buffer, value.index);
-    } else if (value is DeviceStatus) {
+    } else if (value is AudioStream) {
       buffer.putUint8(133);
+      writeValue(buffer, value.index);
+    } else if (value is StreamVolume) {
+      buffer.putUint8(134);
+      writeValue(buffer, value.encode());
+    } else if (value is DeviceStatus) {
+      buffer.putUint8(135);
       writeValue(buffer, value.encode());
     } else if (value is LaunchableApp) {
-      buffer.putUint8(134);
+      buffer.putUint8(136);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -315,8 +371,13 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : MediaFocus.values[value];
       case 133:
-        return DeviceStatus.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : AudioStream.values[value];
       case 134:
+        return StreamVolume.decode(readValue(buffer)!);
+      case 135:
+        return DeviceStatus.decode(readValue(buffer)!);
+      case 136:
         return LaunchableApp.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -577,5 +638,80 @@ class DeviceHostApi {
       isNullValid: false,
     );
     return pigeonVar_replyValue! as bool;
+  }
+
+  Future<StreamVolume> streamVolume(AudioStream stream) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.jarvis_in_flutter.DeviceHostApi.streamVolume$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[stream],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as StreamVolume;
+  }
+
+  Future<StreamVolume> setStreamVolume(AudioStream stream, int level) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.jarvis_in_flutter.DeviceHostApi.setStreamVolume$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[stream, level],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as StreamVolume;
+  }
+
+  Future<bool> canDrawOverlays() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.jarvis_in_flutter.DeviceHostApi.canDrawOverlays$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  Future<void> openOverlaySettings() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.jarvis_in_flutter.DeviceHostApi.openOverlaySettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }

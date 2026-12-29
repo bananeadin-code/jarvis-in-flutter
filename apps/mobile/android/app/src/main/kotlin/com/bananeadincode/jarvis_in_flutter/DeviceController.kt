@@ -78,7 +78,45 @@ class DeviceController(private val context: Context) : DeviceHostApi {
             bluetooth = bluetoothEnabled(),
             network = activeNetwork(),
             audioOutputs = audioOutputs(),
+            background = Settings.canDrawOverlays(context),
         )
+    }
+
+    override fun streamVolume(stream: AudioStream): StreamVolume {
+        val type = streamType(stream)
+        return StreamVolume(
+            level = audio.getStreamVolume(type).toLong(),
+            max = audio.getStreamMaxVolume(type).toLong(),
+        )
+    }
+
+    override fun setStreamVolume(stream: AudioStream, level: Long): StreamVolume {
+        val type = streamType(stream)
+        val max = audio.getStreamMaxVolume(type)
+        try {
+            audio.setStreamVolume(type, level.toInt().coerceIn(0, max), AudioManager.FLAG_SHOW_UI)
+        } catch (error: SecurityException) {
+            throw noPolicyAccess()
+        }
+        return streamVolume(stream)
+    }
+
+    override fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(context)
+
+    override fun openOverlaySettings() {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    private fun streamType(stream: AudioStream): Int = when (stream) {
+        AudioStream.RING -> AudioManager.STREAM_RING
+        AudioStream.ALARM -> AudioManager.STREAM_ALARM
+        AudioStream.NOTIFICATION -> AudioManager.STREAM_NOTIFICATION
+        AudioStream.CALL -> AudioManager.STREAM_VOICE_CALL
     }
 
     override fun setTorch(enabled: Boolean) {

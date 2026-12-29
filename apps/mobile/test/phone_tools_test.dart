@@ -32,7 +32,24 @@ class FakeDeviceApi extends Fake implements DeviceHostApi {
     bluetooth: true,
     network: ActiveNetwork.wifi,
     audioOutputs: ['Galaxy Buds'],
+    background: true,
   );
+
+  final volumes = {AudioStream.ring: 7, AudioStream.alarm: 15};
+
+  @override
+  Future<StreamVolume> streamVolume(AudioStream stream) async =>
+      StreamVolume(level: volumes[stream] ?? 0, max: 15);
+
+  @override
+  Future<StreamVolume> setStreamVolume(AudioStream stream, int level) async {
+    if (!policyAccess) {
+      throw PlatformException(code: 'no_policy');
+    }
+    calls.add('volume ${stream.name} $level');
+    volumes[stream] = level;
+    return StreamVolume(level: level, max: 15);
+  }
 
   @override
   Future<void> setTorch(bool enabled) async {
@@ -159,7 +176,32 @@ void main() {
       'bluetooth': true,
       'redActiva': 'wifi',
       'audioConectado': ['Galaxy Buds'],
+      'segundoPlano': true,
     });
+  });
+
+  test('el volumen por tipo se consulta y se cambia en porcentaje', () async {
+    expect(await tools.volume({'tipo': 'timbre'}), {
+      'tipo': 'timbre',
+      'porcentaje': 47,
+      'nivel': 7,
+      'maximo': 15,
+    });
+    expect(
+      (await tools.volume({'tipo': 'alarma', 'porcentaje': 20}))['nivel'],
+      3,
+    );
+    expect(device.calls, ['volume alarm 3']);
+
+    device.policyAccess = false;
+    expect(
+      (await tools.volume({'tipo': 'timbre', 'porcentaje': 0}))['acceso'],
+      isFalse,
+    );
+    await expectLater(
+      tools.volume({'tipo': 'musica'}),
+      throwsA(isA<FormatException>()),
+    );
   });
 
   test('el brillo sigue una curva y vuelve al mismo porcentaje', () {

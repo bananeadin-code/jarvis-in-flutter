@@ -76,6 +76,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 child: const Text('Envío por WhatsApp'),
               ),
               PopupMenuItem(
+                onTap: () => ref.read(deviceApiProvider).openOverlaySettings(),
+                child: const Text('Abrir apps en segundo plano'),
+              ),
+              PopupMenuItem(
                 onTap: () => ref.read(systemApiProvider).requestShizuku(),
                 child: const Text('Activar Shizuku'),
               ),

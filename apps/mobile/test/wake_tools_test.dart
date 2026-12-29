@@ -7,10 +7,18 @@ class FakeWakeApi extends Fake implements WakeHostApi {
   var enabled = false;
   var custom = false;
   var permission = true;
+  String? error;
 
   @override
-  Future<WakeState> state() async =>
-      WakeState(enabled: enabled, running: enabled, customModel: custom);
+  Future<WakeState> state() async => WakeState(
+    enabled: enabled,
+    running: enabled,
+    customModel: custom,
+    peakScore: 0.123,
+    audioLevel: 42,
+    chunks: 900,
+    error: error,
+  );
 
   @override
   Future<WakeState> setEnabled(bool value) async {
@@ -39,6 +47,9 @@ void main() {
       'activa': true,
       'escuchando': true,
       'palabra': 'Hey Jarvis',
+      'nivelAudio': 42,
+      'puntuacionMaxima': 0.12,
+      'fragmentosAnalizados': 900,
     });
     expect((await tools.handle({'accion': 'estado'}))['activa'], isTrue);
     expect((await tools.handle({'accion': 'desactivar'}))['activa'], isFalse);
@@ -66,5 +77,14 @@ void main() {
       tools.handle({'accion': 'cantar'}),
       throwsA(isA<FormatException>()),
     );
+  });
+
+  test('el estado incluye el último error del servicio', () async {
+    api.error = 'Otra app está usando el micrófono.';
+
+    final state = await tools.handle({'accion': 'estado'});
+
+    expect(state['error'], 'Otra app está usando el micrófono.');
+    expect(state, isNot(contains('nivelAudio')));
   });
 }

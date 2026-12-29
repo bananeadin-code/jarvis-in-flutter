@@ -18,6 +18,7 @@ const settings = DictationSettings(
   autoSendAfter: Duration(milliseconds: 60),
   giveUpAfter: Duration(milliseconds: 120),
   restartDelay: Duration(milliseconds: 5),
+  retryDelay: Duration(milliseconds: 5),
 );
 
 Future<void> wait(int milliseconds) {
@@ -247,5 +248,88 @@ void main() {
     expect(voice().phase, VoicePhase.idle);
     expect(voice().error, isNotNull);
     expect(link.sent, isEmpty);
+  });
+
+  test('si Android falla vuelve a escuchar sin que se note', () async {
+    await setUpWith();
+
+    await controller().toggleListening();
+    input.fail('server_disconnected');
+    await wait(20);
+
+    expect(input.sessions, 2);
+    expect(voice().phase, VoicePhase.listening);
+    expect(voice().error, isNull);
+
+    input.hear('pon música', isFinal: true);
+    await controller().toggleListening();
+    expect(sent().single.text, 'pon música');
+  });
+
+  test('tras varios fallos seguidos lo deja y explica por qué', () async {
+    await setUpWith();
+
+    await controller().toggleListening();
+    for (var attempt = 0; attempt < settings.maxFailures; attempt++) {
+      input.fail('busy');
+      await wait(20);
+    }
+
+    expect(voice().phase, VoicePhase.idle);
+    expect(voice().error, contains('dejó de responder (busy)'));
+    expect(sent(), isEmpty);
+    expect(input.holdingAudio, isFalse);
+  });
+
+  test('si ya te había escuchado, envía lo dicho antes de rendirse', () async {
+    await setUpWith();
+
+    await controller().toggleListening();
+    input.hear('llama a mamá', isFinal: true);
+    for (var attempt = 0; attempt < settings.maxFailures; attempt++) {
+      input.fail('client');
+      await wait(20);
+    }
+
+    expect(sent().single.text, 'llama a mamá');
+    expect(voice().error, isNotNull);
+  });
+
+  test(
+    'pausa la música al escuchar y la devuelve cuando Jarvis termina',
+    () async {
+      await setUpWith();
+
+      await controller().toggleListening();
+      expect(input.holdingAudio, isTrue);
+      input.hear('¿qué hora es?', isFinal: true);
+      await controller().toggleListening();
+      expect(input.holdingAudio, isTrue);
+
+      final id = sent().single.id;
+      link.reply(
+        AssistantDone(
+          replyTo: id,
+          text: 'Son las diez.',
+          provider: 'falso',
+          model: 'falso',
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(output.spoken, ['Son las diez.']);
+      expect(voice().phase, VoicePhase.idle);
+      expect(input.holdingAudio, isFalse);
+      expect(input.audioHolds, 1);
+    },
+  );
+
+  test('descartar también devuelve la música', () async {
+    await setUpWith();
+
+    await controller().toggleListening();
+    await controller().discardDictation();
+
+    expect(input.holdingAudio, isFalse);
   });
 }

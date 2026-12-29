@@ -65,14 +65,20 @@ final confirmationDescriberProvider = Provider<ConfirmationDescriber>((ref) {
   final notifications = ref.watch(notificationToolsProvider);
   final comms = ref.watch(commsToolsProvider);
   return (request) async {
-    final described = switch (request.name) {
-      'notifications_reply' => await notifications.describeReply(request.input),
-      'whatsapp_send' ||
-      'sms_send' ||
-      'call_start' => await comms.describe(request.name, request.input),
-      _ => null,
-    };
-    return described ?? request.summary;
+    try {
+      final described = switch (request.name) {
+        'notifications_reply' => await notifications.describeReply(
+          request.input,
+        ),
+        'whatsapp_send' ||
+        'sms_send' ||
+        'call_start' => await comms.describe(request.name, request.input),
+        _ => null,
+      };
+      return described ?? request.summary;
+    } on Object {
+      return request.summary;
+    }
   };
 });
 

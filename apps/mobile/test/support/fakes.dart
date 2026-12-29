@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:jarvis_in_flutter/core/credentials.dart';
+import 'package:jarvis_in_flutter/features/assist/launcher_api.g.dart';
 import 'package:jarvis_in_flutter/features/conversation/brain_link.dart';
 import 'package:jarvis_protocol/jarvis_protocol.dart';
 import 'package:jarvis_in_flutter/features/voice/speech_input.dart';
@@ -133,4 +136,27 @@ class FakeSpeechOutput implements SpeechOutput {
     hold = null;
     pending?.complete();
   }
+}
+
+class FakeLauncher extends Fake implements LauncherHostApi {
+  AssistLaunch? pending;
+  var locked = false;
+  var endedLocked = 0;
+  var settingsOpened = 0;
+
+  @override
+  Future<AssistLaunch?> takeLaunch() async {
+    final launch = pending;
+    pending = null;
+    return launch;
+  }
+
+  @override
+  Future<bool> isLocked() async => locked;
+
+  @override
+  Future<void> endLockedSession() async => endedLocked++;
+
+  @override
+  Future<void> openAssistantSettings() async => settingsOpened++;
 }

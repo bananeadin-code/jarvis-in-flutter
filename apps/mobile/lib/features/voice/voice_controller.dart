@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../assist/assist_session.dart';
 import '../conversation/conversation_controller.dart';
 import 'dictation_settings.dart';
 import 'sentence_buffer.dart';
@@ -326,7 +327,7 @@ class VoiceController extends Notifier<VoiceState> {
   }
 
   String _question(PendingConfirmation confirmation) {
-    final question = confirmation.needsBiometric
+    final question = confirmation.needsBiometric || ref.read(assistLockProvider)
         ? 'Para hacerlo necesito tu huella. ¿Lo confirmas?'
         : '¿Lo confirmas?';
     if (confirmation.attempt > 0) {

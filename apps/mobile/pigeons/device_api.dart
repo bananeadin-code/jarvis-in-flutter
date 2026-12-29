@@ -18,6 +18,15 @@ enum ActiveNetwork { none, wifi, mobile, other }
 
 enum MediaFocus { any, playlist, artist, album, song }
 
+enum AudioStream { ring, alarm, notification, call }
+
+class StreamVolume {
+  StreamVolume({required this.level, required this.max});
+
+  int level;
+  int max;
+}
+
 class DeviceStatus {
   DeviceStatus({
     required this.battery,
@@ -33,6 +42,7 @@ class DeviceStatus {
     required this.bluetooth,
     required this.network,
     required this.audioOutputs,
+    required this.background,
   });
 
   int battery;
@@ -48,6 +58,7 @@ class DeviceStatus {
   bool bluetooth;
   ActiveNetwork network;
   List<String> audioOutputs;
+  bool background;
 }
 
 class LaunchableApp {
@@ -87,4 +98,12 @@ abstract class DeviceHostApi {
   );
 
   bool navigate(String destination, String mode);
+
+  StreamVolume streamVolume(AudioStream stream);
+
+  StreamVolume setStreamVolume(AudioStream stream, int level);
+
+  bool canDrawOverlays();
+
+  void openOverlaySettings();
 }

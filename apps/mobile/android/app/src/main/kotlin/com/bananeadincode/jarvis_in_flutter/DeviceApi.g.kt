@@ -250,6 +250,62 @@ enum class MediaFocus(val raw: Int) {
   }
 }
 
+enum class AudioStream(val raw: Int) {
+  RING(0),
+  ALARM(1),
+  NOTIFICATION(2),
+  CALL(3);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): AudioStream? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class StreamVolume (
+  val level: Long,
+  val max: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): StreamVolume {
+      val level = pigeonVar_list[0] as Long
+      val max = pigeonVar_list[1] as Long
+      return StreamVolume(level, max)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      level,
+      max,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as StreamVolume
+    return DeviceApiPigeonUtils.deepEquals(this.level, other.level) && DeviceApiPigeonUtils.deepEquals(this.max, other.max)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + DeviceApiPigeonUtils.deepHash(this.level)
+    result = 31 * result + DeviceApiPigeonUtils.deepHash(this.max)
+    return result
+  }
+  override fun toString(): String {
+    return "StreamVolume(level=$level, max=$max)"
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class DeviceStatus (
   val battery: Long,
@@ -264,7 +320,8 @@ data class DeviceStatus (
   val wifi: Boolean,
   val bluetooth: Boolean,
   val network: ActiveNetwork,
-  val audioOutputs: List<String>
+  val audioOutputs: List<String>,
+  val background: Boolean
 )
  {
   companion object {
@@ -282,7 +339,8 @@ data class DeviceStatus (
       val bluetooth = pigeonVar_list[10] as Boolean
       val network = pigeonVar_list[11] as ActiveNetwork
       val audioOutputs = pigeonVar_list[12] as List<String>
-      return DeviceStatus(battery, charging, torch, ringer, dnd, policyAccess, brightness, brightnessMax, autoBrightness, wifi, bluetooth, network, audioOutputs)
+      val background = pigeonVar_list[13] as Boolean
+      return DeviceStatus(battery, charging, torch, ringer, dnd, policyAccess, brightness, brightnessMax, autoBrightness, wifi, bluetooth, network, audioOutputs, background)
     }
   }
   fun toList(): List<Any?> {
@@ -300,6 +358,7 @@ data class DeviceStatus (
       bluetooth,
       network,
       audioOutputs,
+      background,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -310,7 +369,7 @@ data class DeviceStatus (
       return true
     }
     val other = other as DeviceStatus
-    return DeviceApiPigeonUtils.deepEquals(this.battery, other.battery) && DeviceApiPigeonUtils.deepEquals(this.charging, other.charging) && DeviceApiPigeonUtils.deepEquals(this.torch, other.torch) && DeviceApiPigeonUtils.deepEquals(this.ringer, other.ringer) && DeviceApiPigeonUtils.deepEquals(this.dnd, other.dnd) && DeviceApiPigeonUtils.deepEquals(this.policyAccess, other.policyAccess) && DeviceApiPigeonUtils.deepEquals(this.brightness, other.brightness) && DeviceApiPigeonUtils.deepEquals(this.brightnessMax, other.brightnessMax) && DeviceApiPigeonUtils.deepEquals(this.autoBrightness, other.autoBrightness) && DeviceApiPigeonUtils.deepEquals(this.wifi, other.wifi) && DeviceApiPigeonUtils.deepEquals(this.bluetooth, other.bluetooth) && DeviceApiPigeonUtils.deepEquals(this.network, other.network) && DeviceApiPigeonUtils.deepEquals(this.audioOutputs, other.audioOutputs)
+    return DeviceApiPigeonUtils.deepEquals(this.battery, other.battery) && DeviceApiPigeonUtils.deepEquals(this.charging, other.charging) && DeviceApiPigeonUtils.deepEquals(this.torch, other.torch) && DeviceApiPigeonUtils.deepEquals(this.ringer, other.ringer) && DeviceApiPigeonUtils.deepEquals(this.dnd, other.dnd) && DeviceApiPigeonUtils.deepEquals(this.policyAccess, other.policyAccess) && DeviceApiPigeonUtils.deepEquals(this.brightness, other.brightness) && DeviceApiPigeonUtils.deepEquals(this.brightnessMax, other.brightnessMax) && DeviceApiPigeonUtils.deepEquals(this.autoBrightness, other.autoBrightness) && DeviceApiPigeonUtils.deepEquals(this.wifi, other.wifi) && DeviceApiPigeonUtils.deepEquals(this.bluetooth, other.bluetooth) && DeviceApiPigeonUtils.deepEquals(this.network, other.network) && DeviceApiPigeonUtils.deepEquals(this.audioOutputs, other.audioOutputs) && DeviceApiPigeonUtils.deepEquals(this.background, other.background)
   }
 
   override fun hashCode(): Int {
@@ -328,10 +387,11 @@ data class DeviceStatus (
     result = 31 * result + DeviceApiPigeonUtils.deepHash(this.bluetooth)
     result = 31 * result + DeviceApiPigeonUtils.deepHash(this.network)
     result = 31 * result + DeviceApiPigeonUtils.deepHash(this.audioOutputs)
+    result = 31 * result + DeviceApiPigeonUtils.deepHash(this.background)
     return result
   }
   override fun toString(): String {
-    return "DeviceStatus(battery=$battery, charging=$charging, torch=$torch, ringer=$ringer, dnd=$dnd, policyAccess=$policyAccess, brightness=$brightness, brightnessMax=$brightnessMax, autoBrightness=$autoBrightness, wifi=$wifi, bluetooth=$bluetooth, network=$network, audioOutputs=$audioOutputs)"
+    return "DeviceStatus(battery=$battery, charging=$charging, torch=$torch, ringer=$ringer, dnd=$dnd, policyAccess=$policyAccess, brightness=$brightness, brightnessMax=$brightnessMax, autoBrightness=$autoBrightness, wifi=$wifi, bluetooth=$bluetooth, network=$network, audioOutputs=$audioOutputs, background=$background)"
   }
 }
 
@@ -399,11 +459,21 @@ private open class DeviceApiPigeonCodec : StandardMessageCodec() {
         }
       }
       133.toByte() -> {
+        (readValue(buffer) as Long?)?.let {
+          AudioStream.ofRaw(it.toInt())
+        }
+      }
+      134.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          StreamVolume.fromList(it)
+        }
+      }
+      135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           DeviceStatus.fromList(it)
         }
       }
-      134.toByte() -> {
+      136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           LaunchableApp.fromList(it)
         }
@@ -429,12 +499,20 @@ private open class DeviceApiPigeonCodec : StandardMessageCodec() {
         stream.write(132)
         writeValue(stream, value.raw.toLong())
       }
-      is DeviceStatus -> {
+      is AudioStream -> {
         stream.write(133)
+        writeValue(stream, value.raw.toLong())
+      }
+      is StreamVolume -> {
+        stream.write(134)
+        writeValue(stream, value.toList())
+      }
+      is DeviceStatus -> {
+        stream.write(135)
         writeValue(stream, value.toList())
       }
       is LaunchableApp -> {
-        stream.write(134)
+        stream.write(136)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -456,6 +534,10 @@ interface DeviceHostApi {
   fun openApp(packageName: String): Boolean
   fun playFromSearch(query: String, focus: MediaFocus, artist: String?, packageName: String?): Boolean
   fun navigate(destination: String, mode: String): Boolean
+  fun streamVolume(stream: AudioStream): StreamVolume
+  fun setStreamVolume(stream: AudioStream, level: Long): StreamVolume
+  fun canDrawOverlays(): Boolean
+  fun openOverlaySettings()
 
   companion object {
     /** The codec used by DeviceHostApi. */
@@ -665,6 +747,72 @@ interface DeviceHostApi {
             val modeArg = args[1] as String
             val wrapped: List<Any?> = try {
               listOf(api.navigate(destinationArg, modeArg))
+            } catch (exception: Throwable) {
+              DeviceApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.DeviceHostApi.streamVolume$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val streamArg = args[0] as AudioStream
+            val wrapped: List<Any?> = try {
+              listOf(api.streamVolume(streamArg))
+            } catch (exception: Throwable) {
+              DeviceApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.DeviceHostApi.setStreamVolume$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val streamArg = args[0] as AudioStream
+            val levelArg = args[1] as Long
+            val wrapped: List<Any?> = try {
+              listOf(api.setStreamVolume(streamArg, levelArg))
+            } catch (exception: Throwable) {
+              DeviceApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.DeviceHostApi.canDrawOverlays$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.canDrawOverlays())
+            } catch (exception: Throwable) {
+              DeviceApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.DeviceHostApi.openOverlaySettings$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.openOverlaySettings()
+              listOf(null)
             } catch (exception: Throwable) {
               DeviceApiPigeonUtils.wrapError(exception)
             }

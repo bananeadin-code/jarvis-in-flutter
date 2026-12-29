@@ -14,4 +14,16 @@ interface IShellService {
     int setAutoBrightness(boolean enabled) = 5;
 
     int lockScreen() = 6;
+
+    int setAirplaneMode(boolean enabled) = 7;
+
+    int setLocation(boolean enabled) = 8;
+
+    int setBatterySaver(boolean enabled) = 9;
+
+    int setDarkMode(boolean enabled) = 10;
+
+    String bluetoothDevices() = 11;
+
+    int setBluetoothConnection(String address, boolean connect) = 12;
 }

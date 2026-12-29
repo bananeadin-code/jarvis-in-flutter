@@ -33,8 +33,12 @@ void main() {
         'call_answer',
         'call_end',
         'location_get',
+        'system_toggle',
+        'volume_set',
+        'bluetooth_devices',
+        'bluetooth_connect',
       ]);
-      expect(deviceTools.mcpTools, hasLength(25));
+      expect(deviceTools.mcpTools, hasLength(29));
     },
   );
 
@@ -162,5 +166,34 @@ void main() {
       'Enviar un SMS a Ana: «Llego en 10»',
     );
     expect(deviceTools['call_start']!.summary(input), 'Llamar a Ana');
+  });
+
+  test('solo activar el modo avión pide confirmación', () {
+    final tool = deviceTools['system_toggle']!;
+    const engine = PolicyEngine();
+    final trust = TrustContext(now: DateTime(2026, 12, 29));
+
+    PolicyDecision decide(String opcion, bool encender) =>
+        engine.decide(tool, trust, {'opcion': opcion, 'encender': encender});
+
+    expect(decide('modo_avion', true), isA<NeedsApproval>());
+    expect(decide('modo_avion', false), isA<Allow>());
+    expect(decide('ubicacion', false), isA<Allow>());
+    expect(decide('modo_oscuro', true), isA<Allow>());
+    expect(
+      tool.summary({'opcion': 'modo_avion', 'encender': true}),
+      'Activar el modo avión',
+    );
+    for (final name in [
+      'volume_set',
+      'bluetooth_devices',
+      'bluetooth_connect',
+    ]) {
+      expect(
+        engine.decide(deviceTools[name], trust, const {}),
+        isA<Allow>(),
+        reason: name,
+      );
+    }
   });
 }

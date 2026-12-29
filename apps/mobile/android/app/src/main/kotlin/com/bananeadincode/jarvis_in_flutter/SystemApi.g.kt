@@ -240,12 +240,62 @@ data class ShizukuState (
     return "ShizukuState(installed=$installed, running=$running, granted=$granted)"
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class PairedDevice (
+  val name: String,
+  val address: String,
+  val connected: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): PairedDevice {
+      val name = pigeonVar_list[0] as String
+      val address = pigeonVar_list[1] as String
+      val connected = pigeonVar_list[2] as Boolean
+      return PairedDevice(name, address, connected)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      name,
+      address,
+      connected,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as PairedDevice
+    return SystemApiPigeonUtils.deepEquals(this.name, other.name) && SystemApiPigeonUtils.deepEquals(this.address, other.address) && SystemApiPigeonUtils.deepEquals(this.connected, other.connected)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + SystemApiPigeonUtils.deepHash(this.name)
+    result = 31 * result + SystemApiPigeonUtils.deepHash(this.address)
+    result = 31 * result + SystemApiPigeonUtils.deepHash(this.connected)
+    return result
+  }
+  override fun toString(): String {
+    return "PairedDevice(name=$name, address=$address, connected=$connected)"
+  }
+}
 private open class SystemApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
       129.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           ShizukuState.fromList(it)
+        }
+      }
+      130.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          PairedDevice.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -255,6 +305,10 @@ private open class SystemApiPigeonCodec : StandardMessageCodec() {
     when (value) {
       is ShizukuState -> {
         stream.write(129)
+        writeValue(stream, value.toList())
+      }
+      is PairedDevice -> {
+        stream.write(130)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -273,6 +327,12 @@ interface SystemHostApi {
   suspend fun setBrightness(level: Long): Long
   suspend fun setAutoBrightness(enabled: Boolean): Long
   suspend fun lockScreen(): Long
+  suspend fun setAirplaneMode(enabled: Boolean): Long
+  suspend fun setLocation(enabled: Boolean): Long
+  suspend fun setBatterySaver(enabled: Boolean): Long
+  suspend fun setDarkMode(enabled: Boolean): Long
+  suspend fun bluetoothDevices(): List<PairedDevice>
+  suspend fun setBluetoothConnection(address: String, connect: Boolean): Long
 
   companion object {
     /** The codec used by SystemHostApi. */
@@ -416,6 +476,119 @@ interface SystemHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.lockScreen())
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.setAirplaneMode$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val enabledArg = args[0] as Boolean
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.setAirplaneMode(enabledArg))
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.setLocation$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val enabledArg = args[0] as Boolean
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.setLocation(enabledArg))
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.setBatterySaver$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val enabledArg = args[0] as Boolean
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.setBatterySaver(enabledArg))
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.setDarkMode$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val enabledArg = args[0] as Boolean
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.setDarkMode(enabledArg))
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.bluetoothDevices$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.bluetoothDevices())
+              } catch (exception: Throwable) {
+                SystemApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SystemHostApi.setBluetoothConnection$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val addressArg = args[0] as String
+            val connectArg = args[1] as Boolean
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.setBluetoothConnection(addressArg, connectArg))
               } catch (exception: Throwable) {
                 SystemApiPigeonUtils.wrapError(exception)
               }

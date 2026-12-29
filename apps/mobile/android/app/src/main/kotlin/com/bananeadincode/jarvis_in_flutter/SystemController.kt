@@ -10,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import rikka.shizuku.Shizuku
 
 class SystemController(private val context: Context) : SystemHostApi {
@@ -22,7 +23,7 @@ class SystemController(private val context: Context) : SystemHostApi {
         .daemon(false)
         .processNameSuffix("shell")
         .tag("jarvis-shell")
-        .version(2)
+        .version(3)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -72,13 +73,46 @@ class SystemController(private val context: Context) : SystemHostApi {
 
     override suspend fun lockScreen(): Long = runShell { it.lockScreen() }
 
+    override suspend fun setAirplaneMode(enabled: Boolean): Long =
+        runShell { it.setAirplaneMode(enabled) }
+
+    override suspend fun setLocation(enabled: Boolean): Long =
+        runShell { it.setLocation(enabled) }
+
+    override suspend fun setBatterySaver(enabled: Boolean): Long =
+        runShell { it.setBatterySaver(enabled) }
+
+    override suspend fun setDarkMode(enabled: Boolean): Long =
+        runShell { it.setDarkMode(enabled) }
+
+    override suspend fun setBluetoothConnection(address: String, connect: Boolean): Long =
+        runShell { it.setBluetoothConnection(address, connect) }
+
+    override suspend fun bluetoothDevices(): List<PairedDevice> {
+        val service = shellOrThrow()
+        val raw = withContext(Dispatchers.IO) { service.bluetoothDevices() }
+        val array = JSONArray(raw)
+        return List(array.length()) { index ->
+            val device = array.getJSONObject(index)
+            PairedDevice(
+                name = device.optString("name"),
+                address = device.optString("address"),
+                connected = device.optBoolean("connected"),
+            )
+        }
+    }
+
     private suspend fun runShell(action: (IShellService) -> Int): Long {
+        val service = shellOrThrow()
+        return withContext(Dispatchers.IO) { action(service).toLong() }
+    }
+
+    private suspend fun shellOrThrow(): IShellService {
         if (!shizukuState().granted) {
             throw SystemFlutterError("no_shizuku", "Shizuku no está activo.")
         }
-        val service = connect()
+        return connect()
             ?: throw SystemFlutterError("no_shell", "No se pudo iniciar el servicio.")
-        return withContext(Dispatchers.IO) { action(service).toLong() }
     }
 
     private suspend fun connect(): IShellService? {

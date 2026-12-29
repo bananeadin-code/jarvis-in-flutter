@@ -22,6 +22,18 @@ class ShizukuState {
   bool granted;
 }
 
+class PairedDevice {
+  PairedDevice({
+    required this.name,
+    required this.address,
+    required this.connected,
+  });
+
+  String name;
+  String address;
+  bool connected;
+}
+
 @HostApi()
 abstract class SystemHostApi {
   ShizukuState shizukuState();
@@ -45,4 +57,22 @@ abstract class SystemHostApi {
 
   @async
   int lockScreen();
+
+  @async
+  int setAirplaneMode(bool enabled);
+
+  @async
+  int setLocation(bool enabled);
+
+  @async
+  int setBatterySaver(bool enabled);
+
+  @async
+  int setDarkMode(bool enabled);
+
+  @async
+  List<PairedDevice> bluetoothDevices();
+
+  @async
+  int setBluetoothConnection(String address, bool connect);
 }

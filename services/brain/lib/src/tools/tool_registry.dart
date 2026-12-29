@@ -670,4 +670,120 @@ final deviceTools = ToolRegistry(const [
       'additionalProperties': false,
     },
   ),
+  ToolDefinition(
+    name: 'driving_mode',
+    description:
+        'Controla el modo manejo del teléfono del usuario. Mientras está '
+        'activo, el teléfono pone No molestar en prioridad y lee en voz alta '
+        'los mensajes y llamadas que llegan. Se activa y desactiva solo al '
+        'conectar o desconectar el coche guardado. guardar_coche guarda como '
+        'coche el audio Bluetooth conectado ahora, así que el usuario debe '
+        'estar conectado a su coche; activar y desactivar lo cambian a mano; '
+        'estado dice cómo está.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'accion': {
+          'type': 'string',
+          'enum': [
+            'activar',
+            'desactivar',
+            'estado',
+            'guardar_coche',
+            'olvidar_coche',
+          ],
+        },
+      },
+      'required': ['accion'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'reminder_set',
+    description:
+        'Crea un recordatorio en el teléfono del usuario. Usa en_minutos para '
+        '«dentro de X» o fecha_hora en hora local con el formato '
+        'AAAA-MM-DDTHH:MM, sin zona horaria; usa device_time si necesitas la '
+        'fecha actual. Al llegar la hora el teléfono muestra una notificación '
+        'y lo dice en voz alta si el usuario tiene audífonos o va manejando.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'mensaje': {'type': 'string', 'maxLength': 200},
+        'en_minutos': {'type': 'integer', 'minimum': 1, 'maximum': 43200},
+        'fecha_hora': {'type': 'string', 'maxLength': 25},
+      },
+      'required': ['mensaje'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'reminder_list',
+    description:
+        'Lista los recordatorios pendientes del usuario con su id y su hora.',
+    risk: RiskLevel.free,
+  ),
+  ToolDefinition(
+    name: 'reminder_cancel',
+    description:
+        'Cancela un recordatorio pendiente por el id que devolvió '
+        'reminder_list o reminder_set.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'id': {'type': 'string', 'maxLength': 40},
+      },
+      'required': ['id'],
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'calendar_events',
+    description:
+        'Lee los eventos del calendario del usuario desde el inicio de hoy, o '
+        'desde la fecha indicada, durante los días pedidos. Las horas vienen '
+        'en hora local.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'dias': {
+          'type': 'integer',
+          'minimum': 1,
+          'maximum': 14,
+          'description': 'Cuántos días mirar; 1 por defecto.',
+        },
+        'desde': {
+          'type': 'string',
+          'maxLength': 25,
+          'description': 'Fecha local AAAA-MM-DD desde la que mirar.',
+        },
+      },
+      'additionalProperties': false,
+    },
+  ),
+  ToolDefinition(
+    name: 'calendar_add',
+    description:
+        'Crea un evento en el calendario principal del usuario. inicio y fin '
+        'van en hora local con el formato AAAA-MM-DDTHH:MM; sin fin dura una '
+        'hora. Para un evento de todo el día usa todo_el_dia true y solo la '
+        'fecha en inicio. No invita a nadie.',
+    risk: RiskLevel.free,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        'titulo': {'type': 'string', 'maxLength': 200},
+        'inicio': {'type': 'string', 'maxLength': 25},
+        'fin': {'type': 'string', 'maxLength': 25},
+        'todo_el_dia': {'type': 'boolean'},
+        'lugar': {'type': 'string', 'maxLength': 200},
+      },
+      'required': ['titulo', 'inicio'],
+      'additionalProperties': false,
+    },
+  ),
 ]);

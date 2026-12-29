@@ -105,7 +105,10 @@ class FakeContext implements ServerToolContext {
   final calls = <String>[];
 
   @override
-  Future<Map<String, Object?>> phone(
+  bool needsApproval(String name, Map<String, Object?> input) => false;
+
+  @override
+  Future<Map<String, Object?>> call(
     String name,
     Map<String, Object?> input,
   ) async {

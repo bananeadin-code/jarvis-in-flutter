@@ -30,8 +30,12 @@ class _PhoneBridge implements ServerToolContext {
   final _Reply _reply;
 
   @override
-  Future<Map<String, Object?>> phone(String name, Map<String, Object?> input) =>
-      _session._callPhone(_reply, name, input);
+  bool needsApproval(String name, Map<String, Object?> input) =>
+      _session._decide(name, input) is NeedsApproval;
+
+  @override
+  Future<Map<String, Object?>> call(String name, Map<String, Object?> input) =>
+      _session._callTool(_reply, name, input);
 }
 
 class ConversationSession {
@@ -46,7 +50,7 @@ class ConversationSession {
     String? id,
     this.maxMessageLength = 4000,
     this.maxToolRounds = 5,
-    this.maxToolCalls = 10,
+    this.maxToolCalls = 20,
     this.toolTimeout = const Duration(seconds: 15),
     this.confirmTimeout = const Duration(seconds: 90),
     this.serverToolTimeout = const Duration(seconds: 30),
@@ -334,7 +338,18 @@ class ConversationSession {
     }
   }
 
-  Future<Map<String, Object?>> _callPhone(
+  PolicyDecision _decide(String name, Map<String, Object?> input) {
+    if (name.startsWith(routinePrefix)) {
+      return const Deny('No permitido.');
+    }
+    return policy.decide(
+      tools[name],
+      TrustContext(now: _clock(), verifiedAt: _verifiedAt),
+      input,
+    );
+  }
+
+  Future<Map<String, Object?>> _callTool(
     _Reply reply,
     String name,
     Map<String, Object?> input,
@@ -343,19 +358,17 @@ class ConversationSession {
       throw const ServerToolException('Respuesta cancelada.');
     }
     reply.toolCalls++;
-    final decision =
-        serverTools.containsKey(name) || reply.toolCalls > maxToolCalls
-        ? const Deny('No permitido.')
-        : policy.decide(
-            tools[name],
-            TrustContext(now: _clock(), verifiedAt: _verifiedAt),
-            input,
-          );
+    final decision = reply.toolCalls > maxToolCalls
+        ? const Deny('Límite de herramientas.')
+        : _decide(name, input);
     _logEvent('tool_call', '$name: ${decision.runtimeType} desde el Brain');
     if (decision is! Allow) {
       throw ServerToolException('El Brain no puede usar $name por su cuenta.');
     }
-    final outcome = await _requestPhone(reply, name, input);
+    final local = serverTools[name];
+    final outcome = local != null
+        ? await _runLocal(reply, name, local, input)
+        : await _requestPhone(reply, name, input);
     if (outcome.isError) {
       throw ServerToolException(outcome.content);
     }

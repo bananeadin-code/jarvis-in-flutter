@@ -49,6 +49,7 @@ class Config {
   String get devicesFile => '$jarvisHome/devices.json';
   String get profileFile => '$jarvisHome/profile.md';
   String get spotifyTokenFile => '$jarvisHome/spotify.json';
+  String get routinesFile => '$jarvisHome/routines.json';
 
   String requireApiKey() {
     final key = anthropicApiKey;

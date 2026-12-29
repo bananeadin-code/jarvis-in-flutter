@@ -74,6 +74,7 @@ class SpeechController(
     }
 
     override fun holdAudio() {
+        WakeWordService.hold()
         if (focus != null || legacyFocus) {
             return
         }
@@ -102,6 +103,7 @@ class SpeechController(
     }
 
     override fun releaseAudio() {
+        WakeWordService.release()
         focus?.let { audio.abandonAudioFocusRequest(it) }
         focus = null
         if (legacyFocus) {

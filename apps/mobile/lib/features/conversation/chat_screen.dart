@@ -5,6 +5,7 @@ import 'package:jarvis_protocol/jarvis_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../assist/assist_session.dart';
+import '../assist/wake_tools.dart';
 import '../confirmation/confirmation.dart';
 import '../pairing/credentials_controller.dart';
 import '../tools/comms_tools.dart';
@@ -28,6 +29,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void dispose() {
     _input.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleWakeWord() async {
+    final messenger = ScaffoldMessenger.of(context);
+    String text;
+    try {
+      final state = await ref.read(wakeToolsProvider).toggle();
+      final word = WakeTools.describe(state)['palabra'];
+      text = state.enabled
+          ? 'Jarvis te escuchará cuando digas «$word».'
+          : 'Jarvis dejó de esperar la palabra de activación.';
+    } on Exception {
+      text = 'No se pudo cambiar la palabra de activación.';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(text)));
   }
 
   void _send() {
@@ -61,6 +77,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           if (!locked)
             PopupMenuButton<void>(
               itemBuilder: (context) => [
+                PopupMenuItem(
+                  onTap: () => unawaited(_toggleWakeWord()),
+                  child: const Text('Palabra de activación'),
+                ),
                 PopupMenuItem(
                   onTap: () =>
                       ref.read(launcherApiProvider).openAssistantSettings(),

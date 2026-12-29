@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../assist/wake_tools.dart';
+
 import 'assist_tools.dart';
 import 'comms_tools.dart';
 import 'media_tools.dart';
@@ -27,6 +29,7 @@ final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
   final phone = ref.watch(phoneToolsProvider);
   final comms = ref.watch(commsToolsProvider);
   final assist = ref.watch(assistToolsProvider);
+  final wake = ref.watch(wakeToolsProvider);
   return {
     'device_time': deviceTime,
     'media_control': media.control,
@@ -63,5 +66,6 @@ final deviceToolsProvider = Provider<Map<String, DeviceTool>>((ref) {
     'reminder_cancel': assist.cancelReminder,
     'calendar_events': assist.events,
     'calendar_add': assist.addEvent,
+    'wake_word': wake.handle,
   };
 });

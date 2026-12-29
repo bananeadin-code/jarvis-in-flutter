@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jarvis_protocol/jarvis_protocol.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../assist/assist_session.dart';
 import '../confirmation/confirmation.dart';
 import '../pairing/credentials_controller.dart';
 import '../tools/comms_tools.dart';
@@ -43,6 +44,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final colors = Theme.of(context).colorScheme;
     final online = conversation.status == LinkStatus.online;
     final listening = voice.phase == VoicePhase.listening;
+    ref.watch(assistSessionProvider);
+    final locked = ref.watch(assistLockProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -55,57 +58,67 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             icon: Icon(voice.speakReplies ? Icons.volume_up : Icons.volume_off),
           ),
           _StatusDot(status: conversation.status),
-          PopupMenuButton<void>(
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                onTap: () =>
-                    ref.read(notificationsApiProvider).openAccessSettings(),
-                child: const Text('Acceso a notificaciones'),
-              ),
-              PopupMenuItem(
-                onTap: () => ref.read(deviceApiProvider).openPolicySettings(),
-                child: const Text('Acceso a No molestar'),
-              ),
-              PopupMenuItem(
-                onTap: () => ref.read(commsApiProvider).requestPermissions(),
-                child: const Text('Permisos de llamadas y contactos'),
-              ),
-              PopupMenuItem(
-                onTap: () =>
-                    ref.read(commsApiProvider).openAccessibilitySettings(),
-                child: const Text('Envío por WhatsApp'),
-              ),
-              PopupMenuItem(
-                onTap: () => ref.read(deviceApiProvider).openOverlaySettings(),
-                child: const Text('Abrir apps en segundo plano'),
-              ),
-              PopupMenuItem(
-                onTap: () => ref.read(systemApiProvider).requestShizuku(),
-                child: const Text('Activar Shizuku'),
-              ),
-              PopupMenuItem(
-                onTap: () => ref.read(credentialsProvider.notifier).forget(),
-                child: const Text('Olvidar este Brain'),
-              ),
-            ],
-          ),
+          if (!locked)
+            PopupMenuButton<void>(
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  onTap: () =>
+                      ref.read(launcherApiProvider).openAssistantSettings(),
+                  child: const Text('Usar Jarvis como asistente'),
+                ),
+                PopupMenuItem(
+                  onTap: () =>
+                      ref.read(notificationsApiProvider).openAccessSettings(),
+                  child: const Text('Acceso a notificaciones'),
+                ),
+                PopupMenuItem(
+                  onTap: () => ref.read(deviceApiProvider).openPolicySettings(),
+                  child: const Text('Acceso a No molestar'),
+                ),
+                PopupMenuItem(
+                  onTap: () => ref.read(commsApiProvider).requestPermissions(),
+                  child: const Text('Permisos de llamadas y contactos'),
+                ),
+                PopupMenuItem(
+                  onTap: () =>
+                      ref.read(commsApiProvider).openAccessibilitySettings(),
+                  child: const Text('Envío por WhatsApp'),
+                ),
+                PopupMenuItem(
+                  onTap: () =>
+                      ref.read(deviceApiProvider).openOverlaySettings(),
+                  child: const Text('Abrir apps en segundo plano'),
+                ),
+                PopupMenuItem(
+                  onTap: () => ref.read(systemApiProvider).requestShizuku(),
+                  child: const Text('Activar Shizuku'),
+                ),
+                PopupMenuItem(
+                  onTap: () => ref.read(credentialsProvider.notifier).forget(),
+                  child: const Text('Olvidar este Brain'),
+                ),
+              ],
+            ),
         ],
       ),
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              reverse: true,
-              padding: const EdgeInsets.all(16),
-              children: [
-                for (final entry in conversation.entries.reversed)
-                  _Bubble(entry: entry),
-              ],
-            ),
+            child: locked
+                ? const _LockedNotice()
+                : ListView(
+                    reverse: true,
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      for (final entry in conversation.entries.reversed)
+                        _Bubble(entry: entry),
+                    ],
+                  ),
           ),
           if (conversation.confirmation case final confirmation?)
             _ConfirmationCard(
               confirmation: confirmation,
+              locked: locked,
               onApprove: () =>
                   unawaited(controller.approve(ApprovalMethod.button)),
               onReject: controller.reject,
@@ -160,20 +173,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       color: colors.primary,
                     ),
                   ),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('chat-input'),
-                      controller: _input,
-                      enabled: conversation.status == LinkStatus.online,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
-                      decoration: InputDecoration(
-                        hintText: conversation.status == LinkStatus.online
-                            ? 'Escribe a Jarvis'
-                            : 'Conectando con el Brain…',
+                  if (locked)
+                    const Expanded(
+                      child: Text(
+                        'Habla con Jarvis o desbloquea el teléfono para '
+                        'escribir.',
+                        key: Key('chat-locked-hint'),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: TextField(
+                        key: const Key('chat-input'),
+                        controller: _input,
+                        enabled: conversation.status == LinkStatus.online,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _send(),
+                        decoration: InputDecoration(
+                          hintText: conversation.status == LinkStatus.online
+                              ? 'Escribe a Jarvis'
+                              : 'Conectando con el Brain…',
+                        ),
                       ),
                     ),
-                  ),
                   if (conversation.pendingId != null)
                     IconButton(
                       key: const Key('chat-cancel'),
@@ -201,11 +223,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 class _ConfirmationCard extends StatelessWidget {
   const _ConfirmationCard({
     required this.confirmation,
+    required this.locked,
     required this.onApprove,
     required this.onReject,
   });
 
   final PendingConfirmation confirmation;
+  final bool locked;
   final VoidCallback onApprove;
   final VoidCallback onReject;
 
@@ -239,13 +263,40 @@ class _ConfirmationCard extends StatelessWidget {
                   key: const Key('chat-confirmation-approve'),
                   onPressed: onApprove,
                   icon: Icon(
-                    confirmation.needsBiometric
+                    confirmation.needsBiometric || locked
                         ? Icons.fingerprint
                         : Icons.check,
                   ),
                   label: const Text('Confirmar'),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LockedNotice extends StatelessWidget {
+  const _LockedNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      key: const Key('chat-locked'),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.lock_outline, size: 48, color: colors.primary),
+            const SizedBox(height: 16),
+            const Text(
+              'El teléfono está bloqueado. Jarvis te escucha y te responde en '
+              'voz alta; desbloquéalo para ver la conversación.',
+              textAlign: TextAlign.center,
             ),
           ],
         ),

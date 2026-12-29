@@ -5,6 +5,7 @@ import 'package:jarvis_protocol/jarvis_protocol.dart';
 
 import '../tools/device_tools.dart';
 
+import '../assist/assist_session.dart';
 import '../confirmation/confirmation.dart';
 import '../pairing/credentials_controller.dart';
 import 'brain_link.dart';
@@ -141,7 +142,7 @@ class ConversationController extends Notifier<ConversationState> {
       return;
     }
     var used = method;
-    if (pending.needsBiometric) {
+    if (pending.needsBiometric || ref.read(assistLockProvider)) {
       final verified = await ref
           .read(authenticatorProvider)
           .authenticate('Confirma con tu huella: ${pending.text}');

@@ -57,13 +57,15 @@ class WakeWordService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun listen() {
-        val detector = runCatching {
+        val detector = try {
             WakeWordDetector(this, WakeWordDetector.modelFor(this))
-        }.getOrElse {
+        } catch (error: Throwable) {
+            lastError = "No se pudieron cargar los modelos: ${error.message ?: error.javaClass.simpleName}"
             running = false
             stopSelf()
             return
         }
+        lastError = null
         var recorder: AudioRecord? = null
         val chunk = ShortArray(WakeWordDetector.CHUNK)
         var lastTrigger = 0L
@@ -81,12 +83,20 @@ class WakeWordService : Service() {
                     continue
                 }
                 if (!readChunk(source, chunk)) {
+                    lastError = "El micrófono dejó de entregar audio."
                     recorder?.release()
                     recorder = null
                     continue
                 }
-                val score = detector.process(chunk)
+                val score = try {
+                    detector.process(chunk)
+                } catch (error: Exception) {
+                    lastError = "El detector falló: ${error.message ?: error.javaClass.simpleName}"
+                    Thread.sleep(PAUSE_POLL_MS)
+                    continue
+                }
                 val now = SystemClock.elapsedRealtime()
+                track(chunk, score, now)
                 if (score >= THRESHOLD && now - lastTrigger > COOLDOWN_MS) {
                     lastTrigger = now
                     triggeredAt = now
@@ -98,6 +108,33 @@ class WakeWordService : Service() {
         } finally {
             recorder?.release()
             detector.close()
+        }
+    }
+
+    private fun track(chunk: ShortArray, score: Float, now: Long) {
+        var sum = 0.0
+        chunk.forEach { sum += it.toDouble() * it }
+        val rms = kotlin.math.sqrt(sum / chunk.size) / Short.MAX_VALUE
+        val level = (rms * LEVEL_SCALE).toInt().coerceIn(0, 100)
+        if (now - peakAt > PEAK_WINDOW_MS) {
+            peakScore = 0f
+            peakLevel = 0
+            peakAt = now
+        }
+        peakScore = maxOf(peakScore, score)
+        peakLevel = maxOf(peakLevel, level)
+        chunks++
+        if (now - notifiedAt > NOTIFY_EVERY_MS) {
+            notifiedAt = now
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(
+                NOTIFICATION_ID,
+                notification(
+                    "Audio ${peakLevel}% · puntuación máxima " +
+                        String.format(java.util.Locale.ROOT, "%.2f", peakScore) +
+                        " (dispara en ${String.format(java.util.Locale.ROOT, "%.2f", THRESHOLD)})",
+                ),
+            )
         }
     }
 
@@ -116,12 +153,18 @@ class WakeWordService : Service() {
                 AudioFormat.ENCODING_PCM_16BIT,
                 maxOf(minimum, WakeWordDetector.CHUNK * 4),
             )
-        }.getOrNull() ?: return null
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder.release()
+        }.getOrNull()
+        if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder?.release()
+            lastError = "No se pudo abrir el micrófono."
             return null
         }
         recorder.startRecording()
+        if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            recorder.release()
+            lastError = "Otra app está usando el micrófono."
+            return null
+        }
         return recorder
     }
 
@@ -145,7 +188,7 @@ class WakeWordService : Service() {
         )
     }
 
-    private fun startInForeground() {
+    private fun notification(text: String): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -162,15 +205,21 @@ class WakeWordService : Service() {
             Intent(this, WakeWordService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = builder
+        return builder
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Jarvis está atento")
-            .setContentText("Di «Jarvis» para hablarle.")
+            .setContentText(text)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .addAction(
                 Notification.Action.Builder(null, "Dejar de escuchar", stop).build(),
             )
             .build()
+    }
+
+    private fun startInForeground() {
+        val word = if (WakeWordDetector.modelFor(this) == "jarvis.tflite") "Jarvis" else "Hey Jarvis"
+        val notification = notification("Di «$word» para hablarle.")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -193,6 +242,31 @@ class WakeWordService : Service() {
         private const val TRIGGER_GRACE_MS = 20_000L
         private const val PAUSE_POLL_MS = 200L
         private const val WORKER_JOIN_MS = 1_000L
+        private const val PEAK_WINDOW_MS = 5_000L
+        private const val NOTIFY_EVERY_MS = 3_000L
+        private const val LEVEL_SCALE = 400.0
+
+        @Volatile
+        var lastError: String? = null
+            private set
+
+        @Volatile
+        var peakScore = 0f
+            private set
+
+        @Volatile
+        var peakLevel = 0
+            private set
+
+        @Volatile
+        var chunks = 0L
+            private set
+
+        @Volatile
+        private var peakAt = 0L
+
+        @Volatile
+        private var notifiedAt = 0L
 
         @Volatile
         var active = false

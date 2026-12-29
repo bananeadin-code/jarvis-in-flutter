@@ -9,6 +9,10 @@ class WakeController(private val context: Context) : WakeHostApi {
         enabled = WakeWordService.isEnabled(context),
         running = WakeWordService.active,
         customModel = WakeWordDetector.modelFor(context) == "jarvis.tflite",
+        peakScore = WakeWordService.peakScore.toDouble(),
+        audioLevel = WakeWordService.peakLevel.toLong(),
+        chunks = WakeWordService.chunks,
+        error = WakeWordService.lastError,
     )
 
     override fun setEnabled(enabled: Boolean): WakeState {

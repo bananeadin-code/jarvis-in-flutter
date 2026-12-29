@@ -102,6 +102,10 @@ class WakeState {
     required this.enabled,
     required this.running,
     required this.customModel,
+    required this.peakScore,
+    required this.audioLevel,
+    required this.chunks,
+    this.error,
   });
 
   bool enabled;
@@ -110,8 +114,24 @@ class WakeState {
 
   bool customModel;
 
+  double peakScore;
+
+  int audioLevel;
+
+  int chunks;
+
+  String? error;
+
   List<Object?> _toList() {
-    return <Object?>[enabled, running, customModel];
+    return <Object?>[
+      enabled,
+      running,
+      customModel,
+      peakScore,
+      audioLevel,
+      chunks,
+      error,
+    ];
   }
 
   Object encode() {
@@ -124,6 +144,10 @@ class WakeState {
       enabled: result[0]! as bool,
       running: result[1]! as bool,
       customModel: result[2]! as bool,
+      peakScore: result[3]! as double,
+      audioLevel: result[4]! as int,
+      chunks: result[5]! as int,
+      error: result[6] as String?,
     );
   }
 
@@ -138,7 +162,11 @@ class WakeState {
     }
     return _deepEquals(enabled, other.enabled) &&
         _deepEquals(running, other.running) &&
-        _deepEquals(customModel, other.customModel);
+        _deepEquals(customModel, other.customModel) &&
+        _deepEquals(peakScore, other.peakScore) &&
+        _deepEquals(audioLevel, other.audioLevel) &&
+        _deepEquals(chunks, other.chunks) &&
+        _deepEquals(error, other.error);
   }
 
   @override
@@ -147,7 +175,7 @@ class WakeState {
 
   @override
   String toString() {
-    return 'WakeState(enabled: $enabled, running: $running, customModel: $customModel)';
+    return 'WakeState(enabled: $enabled, running: $running, customModel: $customModel, peakScore: $peakScore, audioLevel: $audioLevel, chunks: $chunks, error: $error)';
   }
 }
 

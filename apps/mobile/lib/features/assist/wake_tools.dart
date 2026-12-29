@@ -31,6 +31,12 @@ class WakeTools {
     'activa': state.enabled,
     'escuchando': state.running,
     'palabra': state.customModel ? 'Jarvis' : 'Hey Jarvis',
+    if (state.running) ...{
+      'nivelAudio': state.audioLevel,
+      'puntuacionMaxima': double.parse(state.peakScore.toStringAsFixed(2)),
+      'fragmentosAnalizados': state.chunks,
+    },
+    'error': ?state.error,
   };
 }
 

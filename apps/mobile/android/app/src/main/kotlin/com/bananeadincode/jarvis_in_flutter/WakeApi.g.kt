@@ -194,7 +194,11 @@ class WakeFlutterError (
 data class WakeState (
   val enabled: Boolean,
   val running: Boolean,
-  val customModel: Boolean
+  val customModel: Boolean,
+  val peakScore: Double,
+  val audioLevel: Long,
+  val chunks: Long,
+  val error: String? = null
 )
  {
   companion object {
@@ -202,7 +206,11 @@ data class WakeState (
       val enabled = pigeonVar_list[0] as Boolean
       val running = pigeonVar_list[1] as Boolean
       val customModel = pigeonVar_list[2] as Boolean
-      return WakeState(enabled, running, customModel)
+      val peakScore = pigeonVar_list[3] as Double
+      val audioLevel = pigeonVar_list[4] as Long
+      val chunks = pigeonVar_list[5] as Long
+      val error = pigeonVar_list[6] as String?
+      return WakeState(enabled, running, customModel, peakScore, audioLevel, chunks, error)
     }
   }
   fun toList(): List<Any?> {
@@ -210,6 +218,10 @@ data class WakeState (
       enabled,
       running,
       customModel,
+      peakScore,
+      audioLevel,
+      chunks,
+      error,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -220,7 +232,7 @@ data class WakeState (
       return true
     }
     val other = other as WakeState
-    return WakeApiPigeonUtils.deepEquals(this.enabled, other.enabled) && WakeApiPigeonUtils.deepEquals(this.running, other.running) && WakeApiPigeonUtils.deepEquals(this.customModel, other.customModel)
+    return WakeApiPigeonUtils.deepEquals(this.enabled, other.enabled) && WakeApiPigeonUtils.deepEquals(this.running, other.running) && WakeApiPigeonUtils.deepEquals(this.customModel, other.customModel) && WakeApiPigeonUtils.deepEquals(this.peakScore, other.peakScore) && WakeApiPigeonUtils.deepEquals(this.audioLevel, other.audioLevel) && WakeApiPigeonUtils.deepEquals(this.chunks, other.chunks) && WakeApiPigeonUtils.deepEquals(this.error, other.error)
   }
 
   override fun hashCode(): Int {
@@ -228,10 +240,14 @@ data class WakeState (
     result = 31 * result + WakeApiPigeonUtils.deepHash(this.enabled)
     result = 31 * result + WakeApiPigeonUtils.deepHash(this.running)
     result = 31 * result + WakeApiPigeonUtils.deepHash(this.customModel)
+    result = 31 * result + WakeApiPigeonUtils.deepHash(this.peakScore)
+    result = 31 * result + WakeApiPigeonUtils.deepHash(this.audioLevel)
+    result = 31 * result + WakeApiPigeonUtils.deepHash(this.chunks)
+    result = 31 * result + WakeApiPigeonUtils.deepHash(this.error)
     return result
   }
   override fun toString(): String {
-    return "WakeState(enabled=$enabled, running=$running, customModel=$customModel)"
+    return "WakeState(enabled=$enabled, running=$running, customModel=$customModel, peakScore=$peakScore, audioLevel=$audioLevel, chunks=$chunks, error=$error)"
   }
 }
 private open class WakeApiPigeonCodec : StandardMessageCodec() {

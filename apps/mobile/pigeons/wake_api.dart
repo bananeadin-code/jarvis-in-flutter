@@ -15,11 +15,19 @@ class WakeState {
     required this.enabled,
     required this.running,
     required this.customModel,
+    required this.peakScore,
+    required this.audioLevel,
+    required this.chunks,
+    this.error,
   });
 
   bool enabled;
   bool running;
   bool customModel;
+  double peakScore;
+  int audioLevel;
+  int chunks;
+  String? error;
 }
 
 @HostApi()

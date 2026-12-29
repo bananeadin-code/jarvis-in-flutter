@@ -64,10 +64,12 @@ class FakeSpeechInput implements SpeechInput {
 
   final bool available;
   SpeechResultCallback? _onResult;
-  void Function()? _onDone;
+  SpeechDoneCallback? _onDone;
   var listening = false;
   var stopped = false;
   var sessions = 0;
+  var holdingAudio = false;
+  var audioHolds = 0;
 
   @override
   Future<bool> initialize() async => available;
@@ -75,7 +77,7 @@ class FakeSpeechInput implements SpeechInput {
   @override
   Future<void> listen({
     required SpeechResultCallback onResult,
-    required void Function() onDone,
+    required SpeechDoneCallback onDone,
   }) async {
     listening = true;
     sessions++;
@@ -89,13 +91,27 @@ class FakeSpeechInput implements SpeechInput {
   @override
   Future<void> cancel() async => listening = false;
 
+  @override
+  Future<void> holdAudio() async {
+    holdingAudio = true;
+    audioHolds++;
+  }
+
+  @override
+  Future<void> releaseAudio() async => holdingAudio = false;
+
   void hear(String text, {bool isFinal = false}) {
     _onResult?.call(text, isFinal);
   }
 
   void cutByAndroid() {
     listening = false;
-    _onDone?.call();
+    _onDone?.call(null);
+  }
+
+  void fail(String error) {
+    listening = false;
+    _onDone?.call(error);
   }
 }
 

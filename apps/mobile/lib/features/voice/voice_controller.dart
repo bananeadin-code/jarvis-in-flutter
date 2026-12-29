@@ -56,6 +56,8 @@ class VoiceController extends Notifier<VoiceState> {
   var _generation = 0;
   String? _askedConfirmation;
   var _listenAfterSpeaking = false;
+  var _failures = 0;
+  var _holdingAudio = false;
 
   @override
   VoiceState build() {
@@ -71,6 +73,9 @@ class VoiceController extends Notifier<VoiceState> {
       _silence?.cancel();
       unawaited(_input.cancel());
       unawaited(_output.stop());
+      if (_holdingAudio) {
+        unawaited(_input.releaseAudio());
+      }
     });
     return const VoiceState();
   }
@@ -89,11 +94,19 @@ class VoiceController extends Notifier<VoiceState> {
     if (!await _input.initialize()) {
       state = state.copyWith(
         phase: VoicePhase.idle,
-        error: () => 'No tengo acceso al micrófono.',
+        error: () =>
+            'No tengo acceso al micrófono. Si Android te lo pide, acéptalo y '
+            'vuelve a tocarlo.',
       );
+      _releaseAudio();
       return;
     }
+    if (!_holdingAudio) {
+      _holdingAudio = true;
+      await _input.holdAudio();
+    }
     _dictation++;
+    _failures = 0;
     _committed.clear();
     _segment = '';
     state = state.copyWith(
@@ -129,6 +142,7 @@ class VoiceController extends Notifier<VoiceState> {
         if (dictation != _dictation) {
           return;
         }
+        _failures = 0;
         _segment = text;
         if (isFinal) {
           _commitSegment();
@@ -136,18 +150,31 @@ class VoiceController extends Notifier<VoiceState> {
         state = state.copyWith(transcript: _transcript);
         _armSilence(_settings.autoSendAfter);
       },
-      onDone: () {
+      onDone: (error) {
         if (dictation != _dictation) {
           return;
         }
         _commitSegment();
-        Timer(_settings.restartDelay, () {
-          if (dictation == _dictation && _dictating) {
-            unawaited(_listenSegment(dictation));
-          }
-        });
+        if (error != null && ++_failures >= _settings.maxFailures) {
+          unawaited(_giveUp(error));
+          return;
+        }
+        Timer(
+          error == null ? _settings.restartDelay : _settings.retryDelay,
+          () {
+            if (dictation == _dictation && _dictating) {
+              unawaited(_listenSegment(dictation));
+            }
+          },
+        );
       },
     );
+  }
+
+  Future<void> _giveUp(String error) async {
+    final heard = _transcript.isNotEmpty;
+    await _finishDictation(send: heard);
+    state = state.copyWith(error: () => describeSpeechError(error));
   }
 
   void _commitSegment() {
@@ -182,6 +209,21 @@ class VoiceController extends Notifier<VoiceState> {
     if (send) {
       _submit(text);
     }
+    _releaseAudio();
+  }
+
+  void _releaseAudio() {
+    final conversation = ref.read(conversationProvider);
+    if (!_holdingAudio ||
+        _dictating ||
+        _speaking ||
+        state.phase == VoicePhase.thinking ||
+        conversation.pendingId != null ||
+        conversation.confirmation != null) {
+      return;
+    }
+    _holdingAudio = false;
+    unawaited(_input.releaseAudio());
   }
 
   void _submit(String text) {
@@ -245,6 +287,7 @@ class VoiceController extends Notifier<VoiceState> {
     if (waiting && conversation.pendingId == null && !_speaking) {
       state = state.copyWith(phase: VoicePhase.idle);
     }
+    _releaseAudio();
   }
 
   void _enqueue(List<String> sentences) {
@@ -279,6 +322,7 @@ class VoiceController extends Notifier<VoiceState> {
         phase: pending ? VoicePhase.thinking : VoicePhase.idle,
       );
     }
+    _releaseAudio();
   }
 
   String _question(PendingConfirmation confirmation) {
@@ -303,6 +347,18 @@ class VoiceController extends Notifier<VoiceState> {
     return null;
   }
 }
+
+String describeSpeechError(String error) => switch (error) {
+  'network' || 'network_timeout' =>
+    'No hay conexión para reconocer la voz. Toca el micrófono para intentarlo '
+        'otra vez.',
+  'permission' => 'Jarvis no tiene permiso para usar el micrófono.',
+  'language' =>
+    'El reconocimiento de voz no tiene disponible tu idioma en este momento.',
+  _ =>
+    'El reconocimiento de voz dejó de responder ($error). Toca el micrófono '
+        'para intentarlo otra vez.',
+};
 
 final voiceProvider = NotifierProvider<VoiceController, VoiceState>(
   VoiceController.new,

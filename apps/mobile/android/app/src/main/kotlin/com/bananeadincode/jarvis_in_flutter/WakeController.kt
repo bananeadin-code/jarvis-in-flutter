@@ -12,8 +12,17 @@ class WakeController(private val context: Context) : WakeHostApi {
         peakScore = WakeWordService.peakScore.toDouble(),
         audioLevel = WakeWordService.peakLevel.toLong(),
         chunks = WakeWordService.chunks,
+        sensitivity = WakeWordService.loadSensitivity(context).key,
         error = WakeWordService.lastError,
     )
+
+    override fun setSensitivity(level: String): WakeState {
+        if (WakeSensitivity.entries.none { it.key == level }) {
+            throw WakeFlutterError("invalid_level", "Sensibilidad no válida: $level")
+        }
+        WakeWordService.saveSensitivity(context, WakeSensitivity.from(level))
+        return state()
+    }
 
     override fun setEnabled(enabled: Boolean): WakeState {
         if (enabled &&

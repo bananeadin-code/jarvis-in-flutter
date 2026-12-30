@@ -46,6 +46,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     messenger.showSnackBar(SnackBar(content: Text(text)));
   }
 
+  Future<void> _changeWakeSensitivity() async {
+    final messenger = ScaffoldMessenger.of(context);
+    String text;
+    try {
+      final state = await ref.read(wakeToolsProvider).nextSensitivity();
+      text = 'Sensibilidad de la palabra de activación: ${state.sensitivity}.';
+    } on Exception {
+      text = 'No se pudo cambiar la sensibilidad.';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(text)));
+  }
+
   void _send() {
     ref.read(conversationProvider.notifier).send(_input.text);
     _input.clear();
@@ -80,6 +92,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 PopupMenuItem(
                   onTap: () => unawaited(_toggleWakeWord()),
                   child: const Text('Palabra de activación'),
+                ),
+                PopupMenuItem(
+                  onTap: () => unawaited(_changeWakeSensitivity()),
+                  child: const Text('Sensibilidad de la palabra'),
                 ),
                 PopupMenuItem(
                   onTap: () =>

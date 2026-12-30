@@ -14,8 +14,11 @@ import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AutomaticGainControl
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import kotlin.concurrent.thread
 
@@ -23,6 +26,8 @@ class WakeWordService : Service() {
     @Volatile
     private var running = false
     private var worker: Thread? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var gain: AutomaticGainControl? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -32,6 +37,7 @@ class WakeWordService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        loadSensitivity(this)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -39,6 +45,7 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
         startInForeground()
+        acquireWakeLock()
         if (!running) {
             running = true
             active = true
@@ -52,11 +59,26 @@ class WakeWordService : Service() {
         active = false
         worker?.join(WORKER_JOIN_MS)
         worker = null
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
         super.onDestroy()
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) {
+            return
+        }
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Jarvis:wake-word")
+            .apply {
+                setReferenceCounted(false)
+                acquire()
+            }
     }
 
     @SuppressLint("MissingPermission")
     private fun listen() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val detector = try {
             WakeWordDetector(this, WakeWordDetector.modelFor(this))
         } catch (error: Throwable) {
@@ -69,11 +91,13 @@ class WakeWordService : Service() {
         var recorder: AudioRecord? = null
         val chunk = ShortArray(WakeWordDetector.CHUNK)
         var lastTrigger = 0L
+        var streak = 0
         try {
             while (running) {
                 if (paused()) {
-                    recorder?.release()
+                    closeRecorder(recorder)
                     recorder = null
+                    streak = 0
                     Thread.sleep(PAUSE_POLL_MS)
                     continue
                 }
@@ -84,7 +108,7 @@ class WakeWordService : Service() {
                 }
                 if (!readChunk(source, chunk)) {
                     lastError = "El micrófono dejó de entregar audio."
-                    recorder?.release()
+                    closeRecorder(recorder)
                     recorder = null
                     continue
                 }
@@ -97,16 +121,19 @@ class WakeWordService : Service() {
                 }
                 val now = SystemClock.elapsedRealtime()
                 track(chunk, score, now)
-                if (score >= THRESHOLD && now - lastTrigger > COOLDOWN_MS) {
+                val level = sensitivity
+                streak = if (score >= level.threshold) streak + 1 else 0
+                if (streak >= level.patience && now - lastTrigger > COOLDOWN_MS) {
                     lastTrigger = now
                     triggeredAt = now
-                    recorder?.release()
+                    streak = 0
+                    closeRecorder(recorder)
                     recorder = null
                     openJarvis()
                 }
             }
         } finally {
-            recorder?.release()
+            closeRecorder(recorder)
             detector.close()
         }
     }
@@ -132,7 +159,7 @@ class WakeWordService : Service() {
                 notification(
                     "Audio ${peakLevel}% · puntuación máxima " +
                         String.format(java.util.Locale.ROOT, "%.2f", peakScore) +
-                        " (dispara en ${String.format(java.util.Locale.ROOT, "%.2f", THRESHOLD)})",
+                        " (dispara en ${String.format(java.util.Locale.ROOT, "%.2f", sensitivity.threshold)})",
                 ),
             )
         }
@@ -165,7 +192,18 @@ class WakeWordService : Service() {
             lastError = "Otra app está usando el micrófono."
             return null
         }
+        if (AutomaticGainControl.isAvailable()) {
+            gain = runCatching {
+                AutomaticGainControl.create(recorder.audioSessionId)?.apply { enabled = true }
+            }.getOrNull()
+        }
         return recorder
+    }
+
+    private fun closeRecorder(recorder: AudioRecord?) {
+        gain?.release()
+        gain = null
+        recorder?.release()
     }
 
     private fun readChunk(recorder: AudioRecord, chunk: ShortArray): Boolean {
@@ -237,7 +275,7 @@ class WakeWordService : Service() {
         private const val NOTIFICATION_ID = 7301
         private const val PREFERENCES = "jarvis_wake_word"
         private const val ENABLED = "enabled"
-        private const val THRESHOLD = 0.5f
+        private const val SENSITIVITY = "sensitivity"
         private const val COOLDOWN_MS = 3_000L
         private const val TRIGGER_GRACE_MS = 20_000L
         private const val PAUSE_POLL_MS = 200L
@@ -287,6 +325,24 @@ class WakeWordService : Service() {
             triggeredAt = 0L
         }
 
+        @Volatile
+        var sensitivity = WakeSensitivity.MEDIUM
+            private set
+
+        fun loadSensitivity(context: Context): WakeSensitivity {
+            val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .getString(SENSITIVITY, null)
+            return WakeSensitivity.from(stored).also { sensitivity = it }
+        }
+
+        fun saveSensitivity(context: Context, level: WakeSensitivity) {
+            context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .edit()
+                .putString(SENSITIVITY, level.key)
+                .apply()
+            sensitivity = level
+        }
+
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                 .getBoolean(ENABLED, false)
@@ -313,5 +369,16 @@ class WakeWordService : Service() {
 
         private fun paused(): Boolean =
             held || SystemClock.elapsedRealtime() - triggeredAt < TRIGGER_GRACE_MS
+    }
+}
+
+enum class WakeSensitivity(val key: String, val threshold: Float, val patience: Int) {
+    LOW("baja", 0.55f, 2),
+    MEDIUM("media", 0.4f, 2),
+    HIGH("alta", 0.3f, 1),
+    ;
+
+    companion object {
+        fun from(key: String?): WakeSensitivity = entries.firstOrNull { it.key == key } ?: MEDIUM
     }
 }

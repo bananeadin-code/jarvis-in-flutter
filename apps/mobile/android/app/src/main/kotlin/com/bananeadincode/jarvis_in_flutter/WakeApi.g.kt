@@ -198,6 +198,7 @@ data class WakeState (
   val peakScore: Double,
   val audioLevel: Long,
   val chunks: Long,
+  val sensitivity: String,
   val error: String? = null
 )
  {
@@ -209,8 +210,9 @@ data class WakeState (
       val peakScore = pigeonVar_list[3] as Double
       val audioLevel = pigeonVar_list[4] as Long
       val chunks = pigeonVar_list[5] as Long
-      val error = pigeonVar_list[6] as String?
-      return WakeState(enabled, running, customModel, peakScore, audioLevel, chunks, error)
+      val sensitivity = pigeonVar_list[6] as String
+      val error = pigeonVar_list[7] as String?
+      return WakeState(enabled, running, customModel, peakScore, audioLevel, chunks, sensitivity, error)
     }
   }
   fun toList(): List<Any?> {
@@ -221,6 +223,7 @@ data class WakeState (
       peakScore,
       audioLevel,
       chunks,
+      sensitivity,
       error,
     )
   }
@@ -232,7 +235,7 @@ data class WakeState (
       return true
     }
     val other = other as WakeState
-    return WakeApiPigeonUtils.deepEquals(this.enabled, other.enabled) && WakeApiPigeonUtils.deepEquals(this.running, other.running) && WakeApiPigeonUtils.deepEquals(this.customModel, other.customModel) && WakeApiPigeonUtils.deepEquals(this.peakScore, other.peakScore) && WakeApiPigeonUtils.deepEquals(this.audioLevel, other.audioLevel) && WakeApiPigeonUtils.deepEquals(this.chunks, other.chunks) && WakeApiPigeonUtils.deepEquals(this.error, other.error)
+    return WakeApiPigeonUtils.deepEquals(this.enabled, other.enabled) && WakeApiPigeonUtils.deepEquals(this.running, other.running) && WakeApiPigeonUtils.deepEquals(this.customModel, other.customModel) && WakeApiPigeonUtils.deepEquals(this.peakScore, other.peakScore) && WakeApiPigeonUtils.deepEquals(this.audioLevel, other.audioLevel) && WakeApiPigeonUtils.deepEquals(this.chunks, other.chunks) && WakeApiPigeonUtils.deepEquals(this.sensitivity, other.sensitivity) && WakeApiPigeonUtils.deepEquals(this.error, other.error)
   }
 
   override fun hashCode(): Int {
@@ -243,11 +246,12 @@ data class WakeState (
     result = 31 * result + WakeApiPigeonUtils.deepHash(this.peakScore)
     result = 31 * result + WakeApiPigeonUtils.deepHash(this.audioLevel)
     result = 31 * result + WakeApiPigeonUtils.deepHash(this.chunks)
+    result = 31 * result + WakeApiPigeonUtils.deepHash(this.sensitivity)
     result = 31 * result + WakeApiPigeonUtils.deepHash(this.error)
     return result
   }
   override fun toString(): String {
-    return "WakeState(enabled=$enabled, running=$running, customModel=$customModel, peakScore=$peakScore, audioLevel=$audioLevel, chunks=$chunks, error=$error)"
+    return "WakeState(enabled=$enabled, running=$running, customModel=$customModel, peakScore=$peakScore, audioLevel=$audioLevel, chunks=$chunks, sensitivity=$sensitivity, error=$error)"
   }
 }
 private open class WakeApiPigeonCodec : StandardMessageCodec() {
@@ -276,6 +280,7 @@ private open class WakeApiPigeonCodec : StandardMessageCodec() {
 interface WakeHostApi {
   fun state(): WakeState
   fun setEnabled(enabled: Boolean): WakeState
+  fun setSensitivity(level: String): WakeState
 
   companion object {
     /** The codec used by WakeHostApi. */
@@ -309,6 +314,23 @@ interface WakeHostApi {
             val enabledArg = args[0] as Boolean
             val wrapped: List<Any?> = try {
               listOf(api.setEnabled(enabledArg))
+            } catch (exception: Throwable) {
+              WakeApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.WakeHostApi.setSensitivity$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val levelArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.setSensitivity(levelArg))
             } catch (exception: Throwable) {
               WakeApiPigeonUtils.wrapError(exception)
             }

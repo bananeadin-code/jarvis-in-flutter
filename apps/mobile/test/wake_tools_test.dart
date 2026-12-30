@@ -7,7 +7,14 @@ class FakeWakeApi extends Fake implements WakeHostApi {
   var enabled = false;
   var custom = false;
   var permission = true;
+  var sensitivity = 'media';
   String? error;
+
+  @override
+  Future<WakeState> setSensitivity(String level) async {
+    sensitivity = level;
+    return state();
+  }
 
   @override
   Future<WakeState> state() async => WakeState(
@@ -17,6 +24,7 @@ class FakeWakeApi extends Fake implements WakeHostApi {
     peakScore: 0.123,
     audioLevel: 42,
     chunks: 900,
+    sensitivity: sensitivity,
     error: error,
   );
 
@@ -47,6 +55,7 @@ void main() {
       'activa': true,
       'escuchando': true,
       'palabra': 'Hey Jarvis',
+      'sensibilidad': 'media',
       'nivelAudio': 42,
       'puntuacionMaxima': 0.12,
       'fragmentosAnalizados': 900,
@@ -86,5 +95,21 @@ void main() {
 
     expect(state['error'], 'Otra app está usando el micrófono.');
     expect(state, isNot(contains('nivelAudio')));
+  });
+
+  test('la sensibilidad se ajusta por voz y el menú la rota', () async {
+    expect(
+      (await tools.handle({
+        'accion': 'sensibilidad',
+        'nivel': 'alta',
+      }))['sensibilidad'],
+      'alta',
+    );
+    expect((await tools.nextSensitivity()).sensitivity, 'baja');
+    expect((await tools.nextSensitivity()).sensitivity, 'media');
+    await expectLater(
+      tools.handle({'accion': 'sensibilidad', 'nivel': 'extrema'}),
+      throwsA(isA<FormatException>()),
+    );
   });
 }

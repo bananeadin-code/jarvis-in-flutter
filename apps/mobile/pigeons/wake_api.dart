@@ -18,6 +18,7 @@ class WakeState {
     required this.peakScore,
     required this.audioLevel,
     required this.chunks,
+    required this.sensitivity,
     this.error,
   });
 
@@ -27,6 +28,7 @@ class WakeState {
   double peakScore;
   int audioLevel;
   int chunks;
+  String sensitivity;
   String? error;
 }
 
@@ -35,4 +37,6 @@ abstract class WakeHostApi {
   WakeState state();
 
   WakeState setEnabled(bool enabled);
+
+  WakeState setSensitivity(String level);
 }

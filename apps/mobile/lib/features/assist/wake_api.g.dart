@@ -105,6 +105,7 @@ class WakeState {
     required this.peakScore,
     required this.audioLevel,
     required this.chunks,
+    required this.sensitivity,
     this.error,
   });
 
@@ -120,6 +121,8 @@ class WakeState {
 
   int chunks;
 
+  String sensitivity;
+
   String? error;
 
   List<Object?> _toList() {
@@ -130,6 +133,7 @@ class WakeState {
       peakScore,
       audioLevel,
       chunks,
+      sensitivity,
       error,
     ];
   }
@@ -147,7 +151,8 @@ class WakeState {
       peakScore: result[3]! as double,
       audioLevel: result[4]! as int,
       chunks: result[5]! as int,
-      error: result[6] as String?,
+      sensitivity: result[6]! as String,
+      error: result[7] as String?,
     );
   }
 
@@ -166,6 +171,7 @@ class WakeState {
         _deepEquals(peakScore, other.peakScore) &&
         _deepEquals(audioLevel, other.audioLevel) &&
         _deepEquals(chunks, other.chunks) &&
+        _deepEquals(sensitivity, other.sensitivity) &&
         _deepEquals(error, other.error);
   }
 
@@ -175,7 +181,7 @@ class WakeState {
 
   @override
   String toString() {
-    return 'WakeState(enabled: $enabled, running: $running, customModel: $customModel, peakScore: $peakScore, audioLevel: $audioLevel, chunks: $chunks, error: $error)';
+    return 'WakeState(enabled: $enabled, running: $running, customModel: $customModel, peakScore: $peakScore, audioLevel: $audioLevel, chunks: $chunks, sensitivity: $sensitivity, error: $error)';
   }
 }
 
@@ -250,6 +256,26 @@ class WakeHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[enabled],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as WakeState;
+  }
+
+  Future<WakeState> setSensitivity(String level) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.jarvis_in_flutter.WakeHostApi.setSensitivity$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[level],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(

@@ -792,14 +792,22 @@ final deviceTools = ToolRegistry(const [
         'Activa, desactiva o consulta la palabra de activación del teléfono: '
         'mientras está activa, el teléfono escucha y abre Jarvis al oírla, '
         'incluso con la pantalla apagada, con una notificación fija. Gasta '
-        'algo de batería. La respuesta dice cuál es la palabra.',
+        'algo de batería. La respuesta dice cuál es la palabra. Con '
+        'sensibilidad y un nivel la ajusta: alta reacciona más fácil pero '
+        'puede activarse sola, baja necesita decirla con más claridad. Si el '
+        'usuario dice que no le reacciona, súbela; si se activa sola, bájala.',
     risk: RiskLevel.free,
     inputSchema: {
       'type': 'object',
       'properties': {
         'accion': {
           'type': 'string',
-          'enum': ['activar', 'desactivar', 'estado'],
+          'enum': ['activar', 'desactivar', 'estado', 'sensibilidad'],
+        },
+        'nivel': {
+          'type': 'string',
+          'enum': ['baja', 'media', 'alta'],
+          'description': 'Solo con la acción sensibilidad.',
         },
       },
       'required': ['accion'],

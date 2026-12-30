@@ -59,6 +59,7 @@ class WakeWordService : Service() {
         active = false
         worker?.join(WORKER_JOIN_MS)
         worker = null
+        takeTriggerAudio()
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
         super.onDestroy()
@@ -90,6 +91,7 @@ class WakeWordService : Service() {
         lastError = null
         var recorder: AudioRecord? = null
         val chunk = ShortArray(WakeWordDetector.CHUNK)
+        val recent = AudioRingBuffer(TRIGGER_AUDIO_SAMPLES)
         var lastTrigger = 0L
         var streak = 0
         try {
@@ -97,6 +99,7 @@ class WakeWordService : Service() {
                 if (paused()) {
                     closeRecorder(recorder)
                     recorder = null
+                    recent.clear()
                     streak = 0
                     Thread.sleep(PAUSE_POLL_MS)
                     continue
@@ -110,8 +113,10 @@ class WakeWordService : Service() {
                     lastError = "El micrófono dejó de entregar audio."
                     closeRecorder(recorder)
                     recorder = null
+                    recent.clear()
                     continue
                 }
+                recent.write(chunk)
                 val score = try {
                     detector.process(chunk)
                 } catch (error: Exception) {
@@ -127,6 +132,8 @@ class WakeWordService : Service() {
                     lastTrigger = now
                     triggeredAt = now
                     streak = 0
+                    keepTriggerAudio(recent.snapshot(), now)
+                    recent.clear()
                     closeRecorder(recorder)
                     recorder = null
                     openJarvis()
@@ -134,6 +141,7 @@ class WakeWordService : Service() {
             }
         } finally {
             closeRecorder(recorder)
+            recent.clear()
             detector.close()
         }
     }
@@ -283,6 +291,25 @@ class WakeWordService : Service() {
         private const val PEAK_WINDOW_MS = 5_000L
         private const val NOTIFY_EVERY_MS = 3_000L
         private const val LEVEL_SCALE = 400.0
+        private const val TRIGGER_AUDIO_SAMPLES = WakeWordDetector.SAMPLE_RATE * 2
+        private const val TRIGGER_AUDIO_TTL_MS = 30_000L
+
+        private val triggerAudioLock = Any()
+        private var triggerAudio: ShortArray? = null
+        private var triggerAudioAt = 0L
+
+        private fun keepTriggerAudio(samples: ShortArray, now: Long) {
+            synchronized(triggerAudioLock) {
+                triggerAudio = samples
+                triggerAudioAt = now
+            }
+        }
+
+        fun takeTriggerAudio(): ShortArray? = synchronized(triggerAudioLock) {
+            val samples = triggerAudio
+            triggerAudio = null
+            samples?.takeIf { SystemClock.elapsedRealtime() - triggerAudioAt <= TRIGGER_AUDIO_TTL_MS }
+        }
 
         @Volatile
         var lastError: String? = null

@@ -330,6 +330,47 @@ data class EnrollmentResult (
     return "EnrollmentResult(consistency=$consistency)"
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class VoiceCheckResult (
+  val owner: Boolean,
+  val score: Double
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): VoiceCheckResult {
+      val owner = pigeonVar_list[0] as Boolean
+      val score = pigeonVar_list[1] as Double
+      return VoiceCheckResult(owner, score)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      owner,
+      score,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as VoiceCheckResult
+    return SpeakerApiPigeonUtils.deepEquals(this.owner, other.owner) && SpeakerApiPigeonUtils.deepEquals(this.score, other.score)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + SpeakerApiPigeonUtils.deepHash(this.owner)
+    result = 31 * result + SpeakerApiPigeonUtils.deepHash(this.score)
+    return result
+  }
+  override fun toString(): String {
+    return "VoiceCheckResult(owner=$owner, score=$score)"
+  }
+}
 private open class SpeakerApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -346,6 +387,11 @@ private open class SpeakerApiPigeonCodec : StandardMessageCodec() {
       131.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           EnrollmentResult.fromList(it)
+        }
+      }
+      132.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          VoiceCheckResult.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -365,6 +411,10 @@ private open class SpeakerApiPigeonCodec : StandardMessageCodec() {
         stream.write(131)
         writeValue(stream, value.toList())
       }
+      is VoiceCheckResult -> {
+        stream.write(132)
+        writeValue(stream, value.toList())
+      }
       else -> super.writeValue(stream, value)
     }
   }
@@ -380,6 +430,7 @@ interface SpeakerHostApi {
   fun deleteProfile()
   suspend fun testVoice(): Double
   suspend fun modelCheck(): Double?
+  suspend fun verifyWake(): VoiceCheckResult?
 
   companion object {
     /** The codec used by SpeakerHostApi. */
@@ -495,6 +546,23 @@ interface SpeakerHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.modelCheck())
+              } catch (exception: Throwable) {
+                SpeakerApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.jarvis_in_flutter.SpeakerHostApi.verifyWake$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.verifyWake())
               } catch (exception: Throwable) {
                 SpeakerApiPigeonUtils.wrapError(exception)
               }

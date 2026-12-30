@@ -255,6 +255,51 @@ class EnrollmentResult {
   }
 }
 
+class VoiceCheckResult {
+  VoiceCheckResult({required this.owner, required this.score});
+
+  bool owner;
+
+  double score;
+
+  List<Object?> _toList() {
+    return <Object?>[owner, score];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static VoiceCheckResult decode(Object result) {
+    result as List<Object?>;
+    return VoiceCheckResult(
+      owner: result[0]! as bool,
+      score: result[1]! as double,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! VoiceCheckResult || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(owner, other.owner) && _deepEquals(score, other.score);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'VoiceCheckResult(owner: $owner, score: $score)';
+  }
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -271,6 +316,9 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is EnrollmentResult) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
+    } else if (value is VoiceCheckResult) {
+      buffer.putUint8(132);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -285,6 +333,8 @@ class _PigeonCodec extends StandardMessageCodec {
         return TakeResult.decode(readValue(buffer)!);
       case 131:
         return EnrollmentResult.decode(readValue(buffer)!);
+      case 132:
+        return VoiceCheckResult.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -430,5 +480,23 @@ class SpeakerHostApi {
       isNullValid: true,
     );
     return pigeonVar_replyValue as double?;
+  }
+
+  Future<VoiceCheckResult?> verifyWake() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.jarvis_in_flutter.SpeakerHostApi.verifyWake$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as VoiceCheckResult?;
   }
 }

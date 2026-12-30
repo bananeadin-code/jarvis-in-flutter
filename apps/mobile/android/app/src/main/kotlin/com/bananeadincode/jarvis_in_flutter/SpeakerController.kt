@@ -103,6 +103,17 @@ class SpeakerController(private val context: Context) : SpeakerHostApi {
         SpeakerEmbedder.cosine(embedder().embed(samples), expected).toDouble()
     }
 
+    override suspend fun verifyWake(): VoiceCheckResult? = work {
+        val audio = WakeWordService.takeTriggerAudio() ?: return@work null
+        val profile = store.load() ?: return@work null
+        val speech = SpeechTrim.trim(audio)
+        if (speech.size < MIN_SPEECH_SAMPLES) {
+            return@work null
+        }
+        val score = SpeakerEmbedder.cosine(embedder().embed(speech), profile).toDouble()
+        VoiceCheckResult(owner = score >= OWNER_THRESHOLD, score = score)
+    }
+
     private suspend fun <T> work(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
             try {
@@ -172,6 +183,7 @@ class SpeakerController(private val context: Context) : SpeakerHostApi {
     companion object {
         const val MIN_TAKES = 10
         const val MAX_TAKES = 20
+        const val OWNER_THRESHOLD = 0.5
         private const val CHECK_FROM_TAKES = 3
         private const val MIN_SIMILARITY = 0.3
         private const val RECORD_SAMPLES = KaldiFbank.SAMPLE_RATE * 2

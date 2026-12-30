@@ -128,4 +128,40 @@ void main() {
       throwsA(isA<ProtocolException>()),
     );
   });
+
+  test('el mensaje lleva la verificación de voz si la hay', () {
+    final decoded = ClientMessage.decode(
+      const UserMessage(
+        id: 'm2',
+        text: 'Apaga el wifi',
+        voice: VoiceCheck(owner: true, score: 0.71),
+      ).encode(),
+    );
+    expect(
+      decoded,
+      isA<UserMessage>()
+          .having((m) => m.voice?.owner, 'owner', isTrue)
+          .having((m) => m.voice?.score, 'score', 0.71),
+    );
+    expect(
+      (ClientMessage.decode(
+        const UserMessage(id: 'm3', text: 'Hola').encode(),
+      ) as UserMessage).voice,
+      isNull,
+    );
+    expect(
+      const UserMessage(id: 'm3', text: 'Hola').toJson().containsKey('voice'),
+      isFalse,
+    );
+  });
+
+  test('rechaza una verificación de voz mal formada', () {
+    expect(
+      () => ClientMessage.decode(
+        '{"type": "user_message", "id": "m1", "text": "Hola", '
+        '"voice": {"owner": "sí", "score": 0.5}}',
+      ),
+      throwsA(isA<ProtocolException>()),
+    );
+  });
 }

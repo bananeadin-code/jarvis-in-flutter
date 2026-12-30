@@ -3,14 +3,30 @@ import 'package:jarvis_protocol/jarvis_protocol.dart';
 import 'tool_registry.dart';
 
 class TrustContext {
-  const TrustContext({required this.now, this.verifiedAt});
+  const TrustContext({
+    required this.now,
+    this.verifiedAt,
+    this.voice,
+    this.voiceAt,
+  });
 
   final DateTime now;
   final DateTime? verifiedAt;
+  final VoiceCheck? voice;
+  final DateTime? voiceAt;
 
   bool verifiedWithin(Duration window) {
     final at = verifiedAt;
     return at != null && now.difference(at) < window;
+  }
+
+  bool unknownVoiceWithin(Duration window) {
+    final at = voiceAt;
+    final check = voice;
+    return check != null &&
+        !check.owner &&
+        at != null &&
+        now.difference(at) < window;
   }
 }
 
@@ -59,8 +75,16 @@ class PolicyEngine {
     };
   }
 
-  bool accepts(ApprovalLevel level, ConfirmResponse response) {
+  bool accepts(
+    ApprovalLevel level,
+    ConfirmResponse response, [
+    TrustContext? trust,
+  ]) {
     if (!response.approved) {
+      return false;
+    }
+    if (response.method == ApprovalMethod.voice &&
+        (trust?.unknownVoiceWithin(trustWindow) ?? false)) {
       return false;
     }
     return switch (level) {

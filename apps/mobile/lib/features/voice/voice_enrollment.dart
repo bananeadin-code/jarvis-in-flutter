@@ -63,8 +63,8 @@ class VoiceEnrollmentState {
 enum VoiceMatch { recognized, doubtful, unknown }
 
 VoiceMatch matchFor(double score) => switch (score) {
-  >= 0.6 => VoiceMatch.recognized,
-  >= 0.4 => VoiceMatch.doubtful,
+  >= 0.5 => VoiceMatch.recognized,
+  >= 0.35 => VoiceMatch.doubtful,
   _ => VoiceMatch.unknown,
 };
 

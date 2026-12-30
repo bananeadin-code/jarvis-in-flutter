@@ -77,6 +77,8 @@ class ConversationSession {
   final DateTime Function() _clock;
   final _pendingConfirms = <String, Completer<ConfirmResponse>>{};
   DateTime? _verifiedAt;
+  VoiceCheck? _voice;
+  DateTime? _voiceAt;
   final void Function(String frame) _send;
   final StringSink _log;
   final _history = <Map<String, Object?>>[];
@@ -119,7 +121,16 @@ class ConversationSession {
       return;
     }
     switch (message) {
-      case UserMessage():
+      case UserMessage(:final voice):
+        if (voice != null) {
+          _voice = voice;
+          _voiceAt = _clock();
+          _logEvent(
+            'voice_check',
+            '${voice.owner ? 'dueño' : 'desconocida'} '
+                '${voice.score.toStringAsFixed(2)}',
+          );
+        }
         _startReply(message);
       case CancelReply(:final replyTo):
         unawaited(_cancel(replyTo));
@@ -285,11 +296,7 @@ class ConversationSession {
         ? const Deny(
             'Se alcanzó el límite de herramientas para esta respuesta.',
           )
-        : policy.decide(
-            tool,
-            TrustContext(now: _clock(), verifiedAt: _verifiedAt),
-            input,
-          );
+        : policy.decide(tool, _trust(), input);
     if (decision is NeedsApproval && tool != null) {
       decision = await _approve(reply, tool, input, decision.level);
     }
@@ -342,12 +349,15 @@ class ConversationSession {
     if (name.startsWith(routinePrefix)) {
       return const Deny('No permitido.');
     }
-    return policy.decide(
-      tools[name],
-      TrustContext(now: _clock(), verifiedAt: _verifiedAt),
-      input,
-    );
+    return policy.decide(tools[name], _trust(), input);
   }
+
+  TrustContext _trust() => TrustContext(
+    now: _clock(),
+    verifiedAt: _verifiedAt,
+    voice: _voice,
+    voiceAt: _voiceAt,
+  );
 
   Future<Map<String, Object?>> _callTool(
     _Reply reply,
@@ -428,7 +438,19 @@ class ConversationSession {
     );
     try {
       final response = await pending.future.timeout(confirmTimeout);
-      if (reply.cancelled || !policy.accepts(level, response)) {
+      final trust = _trust();
+      if (!reply.cancelled &&
+          response.approved &&
+          response.method == ApprovalMethod.voice &&
+          trust.unknownVoiceWithin(policy.trustWindow)) {
+        _logEvent('tool_approval', '${tool.name}: voz no reconocida');
+        return const Deny(
+          'La voz que aprobó no es la del dueño del teléfono. La acción no se '
+          'hizo; si de verdad la quiere, pídele que la confirme con el botón '
+          'de la pantalla.',
+        );
+      }
+      if (reply.cancelled || !policy.accepts(level, response, trust)) {
         _logEvent('tool_approval', '${tool.name}: rechazada');
         return const Deny(
           'El usuario no autorizó esta acción. No la intentes de nuevo '

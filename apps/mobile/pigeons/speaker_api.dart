@@ -44,6 +44,13 @@ class EnrollmentResult {
   double consistency;
 }
 
+class VoiceCheckResult {
+  VoiceCheckResult({required this.owner, required this.score});
+
+  bool owner;
+  double score;
+}
+
 @HostApi()
 abstract class SpeakerHostApi {
   SpeakerState state();
@@ -63,4 +70,7 @@ abstract class SpeakerHostApi {
 
   @async
   double? modelCheck();
+
+  @async
+  VoiceCheckResult? verifyWake();
 }

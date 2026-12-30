@@ -8,6 +8,7 @@ import '../tools/device_tools.dart';
 import '../assist/assist_session.dart';
 import '../confirmation/confirmation.dart';
 import '../pairing/credentials_controller.dart';
+import '../voice/speaker_verification.dart';
 import 'brain_link.dart';
 
 enum LinkStatus { connecting, online, offline }
@@ -133,7 +134,13 @@ class ConversationController extends Notifier<ConversationState> {
       ],
       pendingId: () => id,
     );
-    link.send(UserMessage(id: id, text: content));
+    link.send(
+      UserMessage(
+        id: id,
+        text: content,
+        voice: ref.read(speakerVerificationProvider.notifier).take(),
+      ),
+    );
   }
 
   Future<void> approve(ApprovalMethod method) async {

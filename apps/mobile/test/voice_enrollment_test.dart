@@ -138,7 +138,8 @@ void main() {
 
   test('clasifica el parecido con la voz registrada', () {
     expect(matchFor(0.75), VoiceMatch.recognized);
-    expect(matchFor(0.5), VoiceMatch.doubtful);
+    expect(matchFor(0.5), VoiceMatch.recognized);
+    expect(matchFor(0.4), VoiceMatch.doubtful);
     expect(matchFor(0.1), VoiceMatch.unknown);
   });
 

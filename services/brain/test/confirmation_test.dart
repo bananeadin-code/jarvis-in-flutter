@@ -137,6 +137,65 @@ void main() {
     },
   );
 
+  test('con una voz desconocida no basta un sí de palabra', () async {
+    start([reply]);
+
+    frames.add(
+      const UserMessage(
+        id: 'm1',
+        text: 'Hazlo',
+        voice: VoiceCheck(owner: false, score: 0.12),
+      ).encode(),
+    );
+    await pumpEventQueue();
+    await respond(
+      sent.whereType<ConfirmRequest>().last,
+      method: ApprovalMethod.voice,
+    );
+
+    expect(sent.whereType<ToolRequest>(), isEmpty);
+    expect(lastToolBlock()['is_error'], isTrue);
+    expect(lastToolBlock()['content'], contains('no es la del dueño'));
+    await frames.close();
+  });
+
+  test('con una voz desconocida el botón sigue sirviendo', () async {
+    start([reply]);
+
+    frames.add(
+      const UserMessage(
+        id: 'm1',
+        text: 'Hazlo',
+        voice: VoiceCheck(owner: false, score: 0.12),
+      ).encode(),
+    );
+    await pumpEventQueue();
+    await respond(sent.whereType<ConfirmRequest>().last);
+
+    expect(sent.whereType<ToolRequest>(), hasLength(1));
+    await frames.close();
+  });
+
+  test('con la voz del dueño un sí de palabra aprueba', () async {
+    start([reply]);
+
+    frames.add(
+      const UserMessage(
+        id: 'm1',
+        text: 'Hazlo',
+        voice: VoiceCheck(owner: true, score: 0.81),
+      ).encode(),
+    );
+    await pumpEventQueue();
+    await respond(
+      sent.whereType<ConfirmRequest>().last,
+      method: ApprovalMethod.voice,
+    );
+
+    expect(sent.whereType<ToolRequest>(), hasLength(1));
+    await frames.close();
+  });
+
   test('sin respuesta a tiempo se rechaza', () async {
     start([reply], confirmTimeout: const Duration(milliseconds: 20));
 
@@ -206,6 +265,36 @@ void main() {
         ),
         isTrue,
       );
+    });
+
+    test('una voz desconocida reciente invalida el sí de palabra', () {
+      const voice = ConfirmResponse(
+        confirmId: 'k',
+        approved: true,
+        method: ApprovalMethod.voice,
+      );
+      const button = ConfirmResponse(
+        confirmId: 'k',
+        approved: true,
+        method: ApprovalMethod.button,
+      );
+      final checkedAt = DateTime(2026, 12, 30, 12);
+      TrustContext at(DateTime now, {bool owner = false}) => TrustContext(
+        now: now,
+        voice: VoiceCheck(owner: owner, score: owner ? 0.8 : 0.1),
+        voiceAt: checkedAt,
+      );
+      final soon = checkedAt.add(const Duration(minutes: 1));
+      final later = checkedAt.add(const Duration(minutes: 6));
+
+      expect(engine.accepts(ApprovalLevel.confirm, voice, at(soon)), isFalse);
+      expect(engine.accepts(ApprovalLevel.confirm, button, at(soon)), isTrue);
+      expect(engine.accepts(ApprovalLevel.confirm, voice, at(later)), isTrue);
+      expect(
+        engine.accepts(ApprovalLevel.confirm, voice, at(soon, owner: true)),
+        isTrue,
+      );
+      expect(engine.accepts(ApprovalLevel.confirm, voice, trust), isTrue);
     });
 
     test('lo fuerte solo acepta la huella', () {

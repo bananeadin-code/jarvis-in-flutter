@@ -68,6 +68,10 @@ sealed class ClientMessage {
       'user_message' => UserMessage(
         id: _string(json, 'id'),
         text: _string(json, 'text'),
+        voice: switch (_object(json, 'voice')) {
+          null => null,
+          final voice => VoiceCheck.fromJson(voice),
+        },
       ),
       'cancel' => CancelReply(replyTo: _string(json, 'replyTo')),
       'tool_result' => ToolResult(
@@ -91,17 +95,37 @@ sealed class ClientMessage {
   String encode() => jsonEncode(toJson());
 }
 
+final class VoiceCheck {
+  const VoiceCheck({required this.owner, required this.score});
+
+  factory VoiceCheck.fromJson(Map<String, Object?> json) {
+    final owner = json['owner'];
+    final score = json['score'];
+    if (owner is! bool || score is! num) {
+      throw const ProtocolException('Verificación de voz no válida');
+    }
+    return VoiceCheck(owner: owner, score: score.toDouble());
+  }
+
+  final bool owner;
+  final double score;
+
+  Map<String, Object?> toJson() => {'owner': owner, 'score': score};
+}
+
 final class UserMessage extends ClientMessage {
-  const UserMessage({required this.id, required this.text});
+  const UserMessage({required this.id, required this.text, this.voice});
 
   final String id;
   final String text;
+  final VoiceCheck? voice;
 
   @override
   Map<String, Object?> toJson() => {
     'type': 'user_message',
     'id': id,
     'text': text,
+    'voice': ?voice?.toJson(),
   };
 }
 

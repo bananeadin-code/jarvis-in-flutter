@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../voice/speaker_verification.dart';
 import '../voice/voice_controller.dart';
 import 'launcher_api.g.dart';
 
@@ -51,6 +52,7 @@ class AssistSession extends Notifier<void> {
       return;
     }
     ref.read(assistLockProvider.notifier).set(launch.locked);
+    unawaited(ref.read(speakerVerificationProvider.notifier).verifyWake());
     if (launch.locked) {
       _startPolling();
     }

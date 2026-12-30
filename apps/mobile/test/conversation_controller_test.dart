@@ -5,9 +5,18 @@ import 'package:jarvis_in_flutter/features/confirmation/confirmation.dart';
 import 'package:jarvis_in_flutter/features/conversation/brain_link.dart';
 import 'package:jarvis_in_flutter/features/conversation/conversation_controller.dart';
 import 'package:jarvis_in_flutter/features/pairing/credentials_controller.dart';
+import 'package:jarvis_in_flutter/features/voice/speaker_api.g.dart';
+import 'package:jarvis_in_flutter/features/voice/speaker_verification.dart';
+import 'package:jarvis_in_flutter/features/voice/voice_enrollment.dart';
 import 'package:jarvis_protocol/jarvis_protocol.dart';
 
 import 'support/fakes.dart';
+
+class FakeSpeakerApi extends Fake implements SpeakerHostApi {
+  @override
+  Future<VoiceCheckResult?> verifyWake() async =>
+      VoiceCheckResult(owner: false, score: 0.2);
+}
 
 class FakeAuthenticator implements Authenticator {
   var result = true;
@@ -46,6 +55,7 @@ void main() {
         credentialsStoreProvider.overrideWithValue(store),
         brainLinkFactoryProvider.overrideWithValue((_) => link),
         authenticatorProvider.overrideWithValue(authenticator),
+        speakerApiProvider.overrideWithValue(FakeSpeakerApi()),
       ],
     );
     addTearDown(container.dispose);
@@ -74,6 +84,18 @@ void main() {
 
     expect(state().status, LinkStatus.online);
     expect(state().canSend, isTrue);
+  });
+
+  test('adjunta la verificación de voz solo al siguiente mensaje', () async {
+    await container.read(speakerVerificationProvider.notifier).verifyWake();
+    link.ready();
+
+    controller().send('Apaga el wifi');
+
+    final sent = link.sent.single as UserMessage;
+    expect(sent.voice?.owner, isFalse);
+    expect(sent.voice?.score, 0.2);
+    expect(container.read(speakerVerificationProvider), isNull);
   });
 
   test('envía un mensaje y arma la respuesta en streaming', () {

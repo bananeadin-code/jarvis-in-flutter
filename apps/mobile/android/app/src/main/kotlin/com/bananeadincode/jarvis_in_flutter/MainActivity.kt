@@ -66,5 +66,9 @@ class MainActivity : FlutterFragmentActivity() {
         )
         LauncherHostApi.setUp(flutterEngine.dartExecutor.binaryMessenger, launcher)
         WakeHostApi.setUp(flutterEngine.dartExecutor.binaryMessenger, wake)
+        SpeakerHostApi.setUp(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SpeakerController(applicationContext),
+        )
     }
 }

@@ -13,6 +13,7 @@ import '../tools/notification_tools.dart';
 import '../tools/phone_tools.dart';
 import '../tools/system_tools.dart';
 import '../voice/voice_controller.dart';
+import '../voice/voice_enrollment_screen.dart';
 import 'conversation_controller.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
@@ -96,6 +97,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 PopupMenuItem(
                   onTap: () => unawaited(_changeWakeSensitivity()),
                   child: const Text('Sensibilidad de la palabra'),
+                ),
+                PopupMenuItem(
+                  onTap: () => unawaited(
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const VoiceEnrollmentScreen(),
+                      ),
+                    ),
+                  ),
+                  child: const Text('Registrar mi voz'),
                 ),
                 PopupMenuItem(
                   onTap: () =>

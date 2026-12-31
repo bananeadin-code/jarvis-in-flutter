@@ -9,7 +9,9 @@ import java.nio.FloatBuffer
 import kotlin.math.sqrt
 
 class SpeakerEmbedder(context: Context) : Closeable {
-    private val environment = OrtEnvironment.getEnvironment()
+    private val environment = OrtEnvironment.getEnvironment().apply {
+        runCatching { setTelemetry(false) }
+    }
     private val session = environment.createSession(
         context.assets.open(MODEL).use { it.readBytes() },
         OrtSession.SessionOptions(),

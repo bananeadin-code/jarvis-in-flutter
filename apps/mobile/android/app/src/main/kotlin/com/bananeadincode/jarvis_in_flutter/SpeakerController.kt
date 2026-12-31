@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -120,7 +121,9 @@ class SpeakerController(private val context: Context) : SpeakerHostApi {
                 block()
             } catch (error: SpeakerFlutterError) {
                 throw error
-            } catch (error: Exception) {
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
                 throw SpeakerFlutterError(
                     "speaker_failed",
                     "La huella de voz falló: ${error.message ?: error.javaClass.simpleName}",
